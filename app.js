@@ -1,0 +1,412 @@
+(function(){
+'use strict';
+var API='',PAGE='';
+/* 화면만 따로 있는 앱(WEB)은 가계부 주소를 코드에 두지 않고 휴대폰마다 한 번 받음 */
+var WEB=true;
+/* c: 달과 상관없는 내용, m: 달마다의 내역, ops: 아직 저장 중인 고침, d: 지금 화면에 그리는 내용 */
+var S={tab:'home',who:'',cat:'',token:'',c:null,m:{},at:{},ops:[],d:null,ym:'',busy:'',last:0,seq:0,gen:0};
+var $=function(id){return document.getElementById(id)};
+
+/* 화면 조각 만들기: 글은 모두 textContent로 넣어 알림 문구가 코드로 실행되지 않음 */
+function h(tag,a){
+  var e=document.createElement(tag),i,c;
+  for(var k in a||{}){
+    if(k==='on')e.addEventListener('click',a[k]);
+    else if(a[k]===true)e.setAttribute(k,'');
+    else if(a[k]!==false&&a[k]!=null)e.setAttribute(k,a[k]);
+  }
+  for(i=2;i<arguments.length;i++){c=arguments[i];
+    if(Array.isArray(c))c.forEach(function(x){if(x)e.appendChild(x)});
+    else if(c!=null&&c!==false)e.appendChild(typeof c==='object'?c:document.createTextNode(c));}
+  return e;
+}
+var P={
+  home:'M4 20V10M10 20V4M16 20v-8M21 20H3',
+  list:'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
+  add:'M12 5v14M5 12h14',
+  check:'M20 7L10 17l-5-5',
+  asset:'M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h.01',
+  gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',
+  reload:'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6'
+};
+function icon(n,s){
+  var v=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');
+  v.setAttribute('width',s||24);v.setAttribute('height',s||24);v.setAttribute('viewBox','0 0 24 24');v.setAttribute('aria-hidden','true');
+  p.setAttribute('d',P[n]);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','2.1');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');
+  v.appendChild(p);return v;
+}
+/* 이름 옆에 그림을 붙임. 화면에만 쓰고, 서버에 보내거나 견주는 값은 늘 이름 그대로 */
+function nm(n,k){var m=(k||(S.d||{}).marks||{})[n];return m?n+' '+m:n}
+function won(n){return String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+$)/g,',')}
+function ro(w){var c=(w.charCodeAt(w.length-1)-0xAC00)%28;return w+(c>0&&c!==8?'으로':'로')}
+function amt(n){return (n<0?'-':'')+won(n)+'원'}
+function put(id,x){var e=$(id);e.textContent='';[].concat(x).forEach(function(c){[].concat(c).forEach(function(n){if(n)e.appendChild(n)})})}
+
+/* 서버와 주고받기 */
+function call(a,d,ok,bad){
+  var b=JSON.stringify(Object.assign({a:a,t:S.token,v:4},d||{})),gen=S.gen;
+  function done(r){
+    if(gen!==S.gen)return;
+    if(r&&r.login){forget();login(r.msg);return}
+    if(!r||r.error){(bad||fail)(r&&r.error||'인터넷 연결을 확인한 뒤 다시 눌러 주세요.');return}
+    ok(r);
+  }
+  function second(){
+    if(!WEB&&window.google&&google.script&&google.script.run)google.script.run.withSuccessHandler(function(t){done(JSON.parse(t))}).withFailureHandler(function(){done(null)}).api(b);
+    else done(null);
+  }
+  fetch(API,{method:'POST',body:b,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'}).then(function(r){return r.json()}).then(done,second);
+}
+function fail(m){toast(m)}
+function toast(m,act,fn){
+  clearTimeout(S.tt);
+  put('toast',h('div',{'class':'toast',role:'status'},h('span',{},m),act&&h('button',{on:function(){put('toast',null);fn()}},act)));
+  S.tt=setTimeout(function(){put('toast',null)},act?8000:3500);
+}
+
+/* 이 휴대폰의 열쇠: 주소 끝에 붙여 두면 홈 화면 아이콘으로 열 때 암호를 다시 묻지 않음 */
+function remember(t){
+  S.token=t;
+  try{localStorage.setItem('ledger',t);if(WEB)localStorage.setItem('ledger-api',apiId(API))}catch(e){}
+  if(WEB)return;  // 이 앱에서는 열쇠를 주소에 남기지 않음
+  try{google.script.history.replace(null,{},'t='+t)}catch(e){try{location.hash='t='+t}catch(x){}}
+}
+/* 로그아웃하거나 열쇠가 끊기면 이 휴대폰에 남긴 내용까지 모두 지움 */
+function forget(){
+  S.gen++;S.sending=false;S.token='';S.c=S.d=null;S.m={};S.at={};S.ops=[];S.ym='';S.busy='';S.last=0;S.tab='home';S.who=S.cat=S.addWho='';
+  try{localStorage.removeItem('ledger');localStorage.removeItem('ledger-data')}catch(e){}
+  if(WEB)return;
+  try{google.script.history.replace(null,{},'')}catch(e){try{location.hash=''}catch(x){}}
+}
+/* 마지막에 본 내용을 이 휴대폰에만 남겨 두고, 다음에 열 때 먼저 보여 줌. 로그인한 열쇠가 같을 때만 씀 */
+function keep(){
+  try{localStorage.setItem('ledger-data',JSON.stringify({t:S.token,c:S.c,m:S.m}))}catch(e){try{localStorage.removeItem('ledger-data')}catch(x){}}
+}
+function day0(){var d=new Date(Date.now()+324e5);return d.toISOString().slice(0,10)}
+function recall(){
+  try{
+    var k=JSON.parse(localStorage.getItem('ledger-data')),t=day0();
+    if(!k||k.t!==S.token||!k.c||k.c.today.slice(0,7)!==t.slice(0,7)||!k.m[t.slice(0,7)])return;
+    k.c.today=t;S.c=k.c;S.m=k.m;S.ym=t.slice(0,7);show();
+  }catch(e){}
+}
+/* 가계부 주소에서 바뀌는 부분만 꺼냄. 구글 앱스 스크립트 주소가 아니면 빈 글 */
+function apiId(u){var m=/^https:\/\/script\.google\.com\/(?:a\/[^\/?#]+\/)?macros\/(?:u\/\d+\/)?s\/([\w-]{20,200})\/exec$/.exec(String(u||'').trim().replace(/[?#].*$/,''));return m?m[1]:''}
+function setApi(id){API='https://script.google.com/macros/s/'+id+'/exec'}
+/* 주소는 # 뒤에만 둠. # 뒤는 인터넷으로 보내지지 않고, 홈 화면 아이콘에는 그대로 남아 다시 묻지 않아도 됨 */
+function bootWeb(){
+  if(window.top!==window.self)return;  // 다른 사이트 안에 끼워 넣으면 열지 않음
+  var t='',id='',m=/[#&]a=([\w-]{20,200})(?:&|$)/.exec(location.hash);
+  try{t=localStorage.getItem('ledger')||'';id=localStorage.getItem('ledger-api')||''}catch(e){}
+  if(!/^[\w-]{20,}$/.test(t)||!/^[\w-]{20,200}$/.test(id))t='';
+  if(!t&&m)id=m[1];
+  if(!/^[\w-]{20,200}$/.test(id)){address('');return}
+  setApi(id);
+  if(t){put('main',h('div',{'class':'empty'},'가계부를 여는 중이에요'));S.token=t;recall();load();return}
+  if(inSafari())install();else knock();
+}
+function inSafari(){return 'standalone' in navigator&&!navigator.standalone||/KAKAOTALK/i.test(navigator.userAgent)}
+/* 주소가 맞는지 보고 암호를 물음 */
+function knock(){
+  put('main',h('div',{'class':'empty'},'가계부를 여는 중이에요'));
+  call('status',{},function(r){if(r.ready)login('');else address('아직 암호를 정하지 않은 가계부예요. 주소를 다시 확인해 주세요.')},function(){address('가계부를 찾지 못했어요. 인터넷 연결을 보고, 주소를 다시 붙여 넣어 주세요.')});
+}
+function address(msg){
+  put('tabs',null);put('over',null);
+  var i=h('input',{'class':'in',id:'api',type:'url',inputmode:'url',autocomplete:'off',autocapitalize:'off',placeholder:'https://script.google.com/…'}),er=h('div',{'class':'err',role:'alert'},msg||'');
+  put('main',h('div',{'class':'login'},h('h1',{},'부부 가계부'),h('p',{'class':'sub'},'이 휴대폰에서 처음 여는 거예요. 가계부 주소를 한 번만 붙여 넣어 주세요.'),h('label',{'for':'api'},'가계부 주소'),i,er,
+    h('button',{'class':'btn',on:function(){
+      var id=apiId(i.value);if(!id){er.textContent='script.google.com으로 시작하고 /exec로 끝나는 주소를 붙여 넣어 주세요.';return}
+      setApi(id);history.replaceState(null,'','#a='+id);
+      if(inSafari())install();else knock();
+    }},'다음')));
+}
+function install(){
+  var kakao=/KAKAOTALK/i.test(navigator.userAgent);
+  put('main',h('div',{'class':'login'},h('h1',{},kakao?'Safari로 열어 주세요':'홈 화면에 추가하세요'),
+    h('p',{'class':'sub'},kakao?'카카오톡 안에서는 홈 화면에 추가할 수 없어요.':'암호는 새 아이콘으로 연 다음에 한 번만 넣으면 돼요.'),
+    h('ol',{'class':'steps'},(kakao?['오른쪽 아래 메뉴에서 Safari로 열기를 눌러요.']:['공유 버튼을 눌러요. 안 보이면 ··· 버튼을 먼저 눌러요.','홈 화면에 추가를 눌러요. 웹 앱으로 열기가 보이면 켜 두고, 추가를 눌러요.','홈 화면에 새로 생긴 가계부 아이콘을 눌러 열어요.']).map(function(x,i){return h('li',{},(i+1)+'. '+x)})),
+    !kakao&&h('button',{'class':'link',on:knock},'홈 화면에 추가하지 않고 여기서 열기')));
+}
+/* 구글 안내 문구가 없는 앱으로 옮기기: 가계부 주소를 # 뒤에 붙인 링크를 줌 */
+function moveApp(){
+  sheet('새 앱으로 옮기기',[h('p',{'class':'sub'},'맨 위 회색 안내가 없는 앱이에요. 적힌 내용과 카드 알림은 그대로예요.'),
+    h('ol',{'class':'steps'},h('li',{},'1. 복사를 눌러요.',copy(PAGE+'#a='+apiId(API))),h('li',{},'2. Safari를 열고 주소창에 붙여 넣어 열어요.'),h('li',{},'3. 화면에 나오는 순서대로 홈 화면에 추가해요.'),h('li',{},'4. 새 아이콘으로 열어 암호를 넣고 이름을 골라요. 잘 열리면 지금 쓰는 아이콘은 지워도 돼요.')),
+    h('p',{'class':'sub'},'이 링크에는 가계부 주소가 들어 있으니 다른 사람에게 보내지 마세요.'),h('button',{'class':'btn',on:close},'닫기')]);
+}
+function boot(){
+  if(WEB){bootWeb();return}
+  var t='';
+  function start(){S.token=t;recall();load()}
+  try{t=localStorage.getItem('ledger')||''}catch(e){}
+  if(t){if(!/^[\w-]{20,}$/.test(t)){forget();t=''}else{put('main',h('div',{'class':'empty'},'가계부를 여는 중이에요'));start();return}}
+  function go(hash){
+    var m=/t=([\w-]{20,})/.exec(hash||'');t=m&&m[1];
+    if(t){try{localStorage.setItem('ledger',t)}catch(e){}start()}else call('status',{},function(r){login('',!r.ready)},function(m){login(m)});
+  }
+  put('main',h('div',{'class':'empty'},'가계부를 여는 중이에요'));
+  if(window.google&&google.script&&google.script.url)google.script.url.getLocation(function(l){go(l.hash)});else go(location.hash);
+}
+function login(msg,first){
+  put('tabs',null);put('over',null);
+  var p=h('input',{'class':'in',type:'password',autocomplete:first?'new-password':'current-password',id:'pw'}),
+      q=first&&h('input',{'class':'in',type:'password',autocomplete:'new-password',id:'pw2'}),er=h('div',{'class':'err',role:'alert'},msg||'');
+  var b=h('button',{'class':'btn',on:function(){
+    if(p.value.length<10){er.textContent='암호는 10자 이상이에요.';return}
+    if(first&&p.value!==q.value){er.textContent='두 칸의 암호가 달라요.';return}
+    b.disabled=true;er.textContent='';
+    call(first?'setup':'login',{pass:p.value},function(r){pick(r,p.value)},function(m){b.disabled=false;er.textContent=m});
+  }},first?'암호 정하기':'열기');
+  put('main',h('div',{'class':'login'},h('h1',{},'부부 가계부'),
+    h('p',{'class':'sub'},first?'두 사람이 함께 쓸 암호를 새로 지어 주세요. 다른 곳에서 쓰는 암호는 쓰지 마세요.':'두 사람이 함께 쓰는 암호를 넣어 주세요.'),
+    h('label',{'for':'pw'},first?'새 암호 (10자 이상)':'암호'),p,first&&h('label',{'for':'pw2'},'한 번 더'),q,er,b,WEB&&h('button',{'class':'link',style:'margin-top:12px',on:function(){address('')}},'가계부 주소 다시 넣기')));
+}
+function pick(r,pass){
+  put('main',h('div',{'class':'login'},h('h1',{},'누구의 휴대폰이에요?'),h('p',{'class':'sub'},'이 휴대폰에서 적는 송금과 현금에 이름이 붙어요.'),
+    r.people.map(function(n){return h('button',{'class':'btn',style:'margin-top:12px',on:function(){
+      call('login',{pass:pass,who:n},function(x){remember(x.token);load(function(){if(!WEB)welcome()})});
+    }},nm(n,r.marks||{}))})));
+}
+function welcome(){
+  sheet('이제 홈 화면에 추가하세요',[h('p',{'class':'sub'},'다음부터는 아이콘만 누르면 열려요. 암호를 다시 넣지 않아도 되니, 이 화면의 주소는 다른 사람에게 보내지 마세요.'),
+    h('ol',{'class':'steps'},h('li',{},'1. 아래쪽 공유 버튼을 눌러요.'),h('li',{},'2. 홈 화면에 추가를 누르고, 이름을 가계부로 적어요.')),
+    h('button',{'class':'btn',on:close},'알겠어요')]);
+}
+
+/* 화면 */
+/* 서버에서 온 내용을 담음. 바뀐 것이 있을 때만 다시 그림 */
+function store(r){
+  var c=Object.assign({},r),ms=c.months,old=JSON.stringify([S.c,S.m[S.ym]]);delete c.months;delete c.ym;
+  S.c=c;Object.keys(ms).forEach(function(k){S.m[k]=ms[k];S.at[k]=Date.now()});
+  if(!S.ym)S.ym=r.ym;
+  if(c.people.indexOf(S.who)<0)S.who='';
+  if(c.people.indexOf(S.addWho)<0)S.addWho='';
+  S.last=Date.now();keep();
+  return old!==JSON.stringify([S.c,S.m[S.ym]]);
+}
+function load(then){
+  var ym=S.ym||'new',seq=S.seq;
+  if(S.busy===ym&&!then)return;
+  S.busy=ym;
+  call('home',{ym:S.ym},function(r){
+    if(S.busy===ym)S.busy='';
+    if(seq!==S.seq){load(then);return}  // 읽는 사이에 저장이 끝났으면 옛 내용이라 다시 읽음
+    var first=!S.d||S.d.wait;if(store(r)||first)show();if(then)then();
+  },function(m){
+    if(S.busy===ym)S.busy='';
+    if(S.d&&!S.d.wait){if(then)toast(m);return}
+    put('main',h('div',{'class':'empty'},m,h('button',{'class':'btn',style:'margin-top:16px',on:function(){load(then)}},'다시 열기')));
+  });
+}
+/* 화면에 쓸 내용 = 서버에서 온 내용 + 아직 저장 중인 고침 */
+function show(){
+  if(!S.c)return;
+  var m=S.m[S.ym],d=Object.assign({},S.c,{ym:S.ym,tx:m?m.tx:[],prev:m?m.prev:{all:0},wait:!m});
+  if(S.ops.length){d=JSON.parse(JSON.stringify(d));S.ops.forEach(function(o){o.fn(d)})}
+  S.d=d;
+  if(S.tab==='add'&&$('line'))bar();else draw();
+}
+/* 고친 것을 화면에 먼저 보이고 차례로 저장함. 저장하지 못하면 되돌리고 알림 */
+function save(a,d,fn,ok,bad){
+  S.ops.push({a:a,d:Object.assign({o:Date.now().toString(36)+Math.random().toString(36).slice(2,12)},d),fn:fn,ok:ok,bad:bad});
+  close();show();pump();
+}
+function pump(){
+  var o=S.ops[0];
+  if(!o||S.sending)return;
+  S.sending=true;
+  call(o.a,Object.assign({ym:S.ym},o.d),function(r){
+    S.sending=false;S.ops.shift();S.seq++;S.at={};if(r.home)store(r.home);else load();show();if(o.ok)o.ok(r);pump();
+  },function(m){
+    S.sending=false;S.ops.shift();S.seq++;show();toast(o.bad?m:'저장하지 못해 되돌렸어요. '+m);if(o.bad)o.bad(m);load();pump();
+  });
+}
+function here(l,x){var k=l.filter(function(y){return y.key===x.key});return k.filter(function(y){return y.row===x.row})[0]||k[0]||{}}
+function without(l,x){var y=here(l,x);return l.filter(function(z){return z!==y})}
+function spent(x){return x.cat!==S.d.notSpent}
+function sum(l){return l.reduce(function(a,x){return a+x.amount},0)}
+function todo(){return S.d.misc.length+S.d.review.length}
+function go(t){return function(){S.tab=t;if(t!=='list')S.cat='';draw();window.scrollTo(0,0)}}
+function draw(){put('main',{home:home,list:list,add:add,check:check,asset:asset}[S.tab]());bar()}
+function bar(){
+  var n=todo();
+  put('tabs',h('nav',{'class':'tabs'},[['home','이번 달'],['list','내역'],['add','적기'],['check','확인'],['asset','자산']].map(function(t){
+    var b=h('button',{'class':S.tab===t[0]?'on':'','aria-current':S.tab===t[0]?'page':false,on:function(){if(S.tab!==t[0]||S.cat)go(t[0])()}},icon(t[0],26),t[1],t[0]==='check'&&n>0&&h('span',{'class':'badge'},n>99?'99+':n));
+    return b;
+  })));
+}
+function near(ym,k){var a=ym.split('-'),n=+a[0]*12+(+a[1])-1+k;return Math.floor(n/12)+'-'+('0'+(n%12+1)).slice(-2)}
+function move(k){return function(){
+  S.ym=near(S.ym,k);show();
+  // 옆 달까지 미리 받아 두어 다음에 넘길 때도 바로 보이게 함
+  var n=near(S.ym,1);
+  if(!S.m[near(S.ym,-1)]||(n<=S.c.today.slice(0,7)&&!S.m[n])||Date.now()-(S.at[S.ym]||0)>60000)load();
+}}
+function head(title){
+  var a=S.d.ym.split('-');
+  return h('div',{'class':'top'},title?h('h1',{},title):h('div',{'class':'month'},h('button',{'class':'ic','aria-label':'이전 달',on:move(-1)},icon('left',22)),
+      h('b',{},(a[0]===S.d.today.slice(0,4)?'':a[0]+'년 ')+(+a[1])+'월'),h('button',{'class':'ic','aria-label':'다음 달',disabled:S.d.ym>=S.d.today.slice(0,7),on:move(1)},icon('right',22))),
+    h('button',{'class':'ic','aria-label':'새로고침',on:function(){load(function(){toast('새로 불러왔어요.')})}},icon('reload',22)),
+    h('button',{'class':'ic','aria-label':'설정',on:settings},icon('gear',24)));
+}
+function seg(){return h('div',{'class':'seg',role:'group','aria-label':'누구의 지출'},[''].concat(S.d.people).map(function(n){return h('button',{'class':S.who===n?'on':'','aria-pressed':S.who===n?'true':'false',on:function(){S.who=n;draw()}},n?nm(n):'전체')}))}
+function mine(){return S.d.tx.filter(function(x){return !S.who||x.who===S.who})}
+
+function cur0(){return S.d.ym===S.d.today.slice(0,7)}
+function home(){
+  var L=cur0()&&S.d.last,l=mine().filter(spent),t=sum(l),pv=S.who?S.d.prev[S.who]||0:S.d.prev.all,df=t-pv,by={},cur=S.d.ym===S.d.today.slice(0,7),n=todo();
+  l.forEach(function(x){by[x.cat]=(by[x.cat]||0)+x.amount});
+  var cs=Object.keys(by).filter(function(k){return by[k]!==0}).sort(function(a,b){return by[b]-by[a]}),mx=cs.length?Math.max(1,by[cs[0]]):1;
+  var G=function(k){return -sum(mine().filter(function(x){return x.got&&(x.got==='배당')===k}))},got=[['지역화폐 캐시백과 정책수당',G(false)],['배당',G(true)]].filter(function(x){return x[1]>0}),cost=sum(mine().filter(function(x){return x.cost})),ps=S.d.people.map(function(p){return sum(S.d.tx.filter(function(x){return spent(x)&&x.who===p}))}),pt=Math.max(1,ps[0]+ps[1]);
+  if(S.d.wait)return [head(),seg(),h('div',{'class':'card empty'},'이 달을 불러오는 중이에요.')];
+  return [head(),seg(),
+    !WEB&&/^https:/.test(PAGE)&&apiId(API)&&h('button',{'class':'need',style:'background:var(--soft);color:var(--ink)',on:moveApp},h('span',{},'맨 위 안내가 없는 새 앱으로 옮기기'),icon('right',20)),
+    n>0&&h('button',{'class':'need',on:go('check')},h('span',{},'확인할 것이 '+n+'건 있어요'),icon('right',20)),
+    h('section',{'class':'card'},h('div',{'class':'sub'},(S.who?nm(S.who)+' ':'')+(cur?'이번 달 지출':'쓴 돈')),h('div',{'class':'big'},(t<0?'-':'')+won(t),h('small',{},'원')),
+      pv>0&&h('div',{'class':'sub',style:'margin-top:4px'},(cur?'지난달 이맘때':'그 전달')+(df===0?'와 같아요':'보다 '+won(df)+'원 '+(df>0?'많아요':'적어요'))),
+      !S.who&&[h('div',{'class':'duo','aria-hidden':'true'},h('i',{'class':'g',style:'width:'+(Math.max(0,ps[0])/pt*100)+'%'}),h('i',{'class':'o',style:'width:'+(Math.max(0,ps[1])/pt*100)+'%'})),
+        h('div',{'class':'who'},S.d.people.slice(0,2).map(function(p,i){return h('div',{},h('span',{'class':'sub'},h('i',{'class':'dot '+(i?'o':'g')}),nm(p)),h('b',{'class':'num'},amt(ps[i])))}))]),
+    L&&h('button',{'class':'card',style:'display:flex;width:100%;padding:16px 20px',on:go('list')},h('div',{style:'flex:1;min-width:0;padding-right:12px'},h('div',{'class':'tag'},'마지막으로 받은 알림 · '+(L.when.slice(0,10)===S.d.today?'오늘 ':(+L.when.slice(5,7))+'월 '+(+L.when.slice(8,10))+'일 ')+L.when.slice(11)),h('div',{style:'font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'},L.shop)),
+      h('div',{style:'text-align:right;flex:none'},h('b',{'class':'num'},L.got?'+'+amt(-L.amount):amt(L.amount)),!L.spent&&h('div',{'class':'tag'},'지출에 넣지 않음'))),
+    cs.length?h('section',{'class':'card',style:'padding-top:12px;padding-bottom:12px'},cs.map(function(k){return h('button',{'class':'cat',on:function(){S.cat=k;S.tab='list';draw();window.scrollTo(0,0)}},
+        h('div',{'class':'l'},h('span',{},k),h('span',{'class':'num'},amt(by[k]))),h('div',{'class':'bar'},h('i',{style:'width:'+Math.max(0,by[k]/mx*100)+'%'})))}))
+      :h('div',{'class':'card empty'},'아직 적힌 지출이 없어요. 카드 알림을 연결하거나 적기에서 한 줄로 적어 보세요.'),
+    got.length>0&&h('section',{'class':'card',style:'padding:14px 20px'},h('div',{'class':'sub'},'받은 돈'),got.map(function(x){return h('div',{style:'display:flex;padding:5px 0'},h('span',{style:'flex:1'},x[0]),h('b',{'class':'num minus'},'+'+amt(x[1])))})),
+    cost>0&&h('section',{'class':'card',style:'display:flex;padding:16px 20px'},h('div',{style:'flex:1'},h('div',{},'투자 비용'),h('div',{'class':'tag'},'생활비 합계에 넣지 않아요')),h('b',{'class':'num'},amt(cost)))];
+}
+function txRow(x,day){
+  if(x.wait)return h('div',{'class':'row out'},h('div',{'class':'m'},h('b',{},x.shop),h('span',{'class':'tag'},nm(x.who))),h('div',{'class':'r'},x.amount?h('b',{'class':'num'},x.plus?'+'+amt(-x.amount):amt(x.amount)):null,h('span',{'class':'tag'},'적는 중')));
+  return h('button',{'class':'row'+(spent(x)?'':' out'),on:function(){edit(x)}},h('div',{'class':'m'},h('b',{},x.shop),h('span',{'class':'tag'},[day?x.date.slice(5).replace('-','/'):'',nm(x.who),x.card?x.card+(x.type&&x.type!=='확인'?' '+x.type:''):x.type==='확인'?'':x.type,x.time].filter(Boolean).join(' · '))),
+    h('div',{'class':'r'},h('b',{'class':'num'+(x.amount<0?' minus':'')},x.plus?'+'+amt(-x.amount):amt(x.amount)),h('span',{'class':'tag'+(x.cat===S.d.none?' warn':'')},x.cat||S.d.none)));
+}
+function list(){
+  var l=mine().filter(function(x){return !S.cat||x.cat===S.cat}),out=[],days={};
+  l.forEach(function(x){(days[x.date]=days[x.date]||[]).push(x)});
+  Object.keys(days).sort().reverse().forEach(function(d){
+    var w='일월화수목금토'[new Date(d.replace(/-/g,'/')).getDay()];
+    out.push(h('div',{'class':'day'},h('span',{},(+d.slice(8))+'일 '+w),h('span',{'class':'num'},amt(sum(days[d].filter(spent))))),h('div',{'class':'list'},days[d].map(function(x){return txRow(x)})));
+  });
+  return [head(),seg(),S.cat&&h('button',{'class':'need',style:'background:var(--soft);color:var(--ink)',on:function(){S.cat='';draw()}},h('span',{},S.cat+' '+amt(sum(l))),'모두 보기')].concat(out.length?out:[h('div',{'class':'card empty'},S.d.wait?'이 달을 불러오는 중이에요.':'이 달에 적힌 내역이 없어요.')]);
+}
+function cats(now,fn,more){return h('div',{'class':'chips'},(more||[]).concat(S.d.cats).map(function(c){return h('button',{'class':c===now?'on':'',on:function(){fn(c)}},c)}))}
+function edit(x){
+  sheet(x.shop,[h('p',{'class':'sub num',style:'margin:0 0 14px'},(x.plus?'+'+amt(-x.amount):amt(x.amount))+' · '+x.date+(x.time?' '+x.time:'')+' · '+nm(x.who)+(x.memo?' · '+x.memo:'')),
+    h('label',{},'분류'),cats(x.cat,function(c){setCat(x,c)}),
+    h('p',{'class':'sub'},'고르면 같은 사용처는 다음부터 이 분류로 적혀요. 내 계좌끼리 옮긴 돈과 카드값은 '+S.d.notSpent+'을 고르세요.'),
+    x.hand&&h('button',{'class':'btn btn2',on:function(){del(x)}},'이 줄 지우기')]);
+}
+function same(x){return {row:x.row,key:x.key}}
+function setCat(x,c){
+  save('cat',Object.assign({cat:c},same(x)),function(d){d.misc=without(d.misc,x);here(d.tx,x).cat=c},function(){toast(ro(c)+' 바꿨어요.')});
+}
+function del(x){save('del',same(x),function(d){d.tx=without(d.tx,x);d.misc=without(d.misc,x)},function(){toast('지웠어요.')})}
+
+function add(){
+  var who=S.addWho||S.d.me,i=h('input',{'class':'in',id:'line',placeholder:'관리비 12만원 이체',autocomplete:'off',enterkeyhint:'done'}),er=h('div',{'class':'err',role:'alert'}),
+      b=h('button',{'class':'btn',on:send},'적기');
+  function send(){
+    if(!i.value.trim()){er.textContent='무엇에 얼마를 썼는지 적어 주세요.';return}
+    var v=i.value,w=who;er.textContent='';i.value='';
+    save('line',{line:v,who:w},function(d){if(d.ym===d.today.slice(0,7))d.tx=[{row:0,key:'',date:d.today,time:'',who:w,shop:v,amount:0,cat:d.notSpent,wait:true}].concat(d.tx)},
+      function(r){toast(r.text,'되돌리기',function(){del(r)})},function(m){var t=$('line');if(t&&!t.value){t.value=v;er.textContent=m}});
+    toast('적는 중이에요.');
+  }
+  i.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing)send()});
+  return [head('송금·현금 적기'),h('div',{'class':'seg',role:'group','aria-label':'누가 썼는지'},S.d.people.map(function(n){return h('button',{'class':who===n?'on':'',on:function(){S.addWho=n;draw()}},nm(n))})),
+    h('section',{'class':'card'},h('label',{'for':'line'},'한 줄로 적기'),i,er,b),
+    h('section',{'class':'card'},h('div',{'class':'sub',style:'margin-bottom:8px'},'이렇게 적어도 알아들어요'),h('div',{'class':'chips'},['어제 엄마 용돈 10만원 이체','12/24 붕어빵 5천원 현금','카드값 50만원 이체'].map(function(t){return h('button',{on:function(){i.value=t;i.focus()}},t)})),
+      h('p',{'class':'sub',style:'margin-bottom:0'},'카드로 낸 것은 알림으로 적히니 여기에 적지 않아도 돼요.'))];
+}
+function check(){
+  var m=S.d.misc,r=S.d.review;
+  if(!m.length&&!r.length)return [head('확인'),h('div',{'class':'card empty'},'확인할 것이 없어요.')];
+  return [head('확인'),r.length>0&&h('div',{'class':'day'},h('span',{},'생활비인지 골라 주세요')),
+    r.map(function(x){return h('section',{'class':'card'},h('div',{'class':'l',style:'display:flex'},h('b',{style:'flex:1;font-size:17px'},x.shop||'내용 확인'),h('b',{'class':'num',style:'font-size:17px'},x.amount===''?'금액 확인':amt(x.amount))),
+      h('div',{'class':'sub',style:'margin-top:3px'},(x.who?nm(x.who)+' · ':'')+x.date.slice(5).replace('-','/')+' · '+x.why),
+      h('div',{'class':'pair'},h('button',{'class':'btn btn2',on:function(){save('drop',same(x),function(d){d.review=without(d.review,x)},function(){toast('목록에서 뺐어요.')})}},'아니에요'),h('button',{'class':'btn',on:function(){register(x)}},inv(x)?'적을래요':'생활비예요')))}),
+    m.length>0&&h('div',{'class':'day'},h('span',{},'분류를 골라 주세요')),m.length>0&&h('div',{'class':'list'},m.map(function(x){return txRow(x,true)}))];
+}
+function inv(x){return /투자/.test(x.why)}
+function register(x){
+  var s=h('input',{'class':'in',id:'rs',value:x.shop}),a=h('input',{'class':'in',id:'ra',inputmode:'numeric',value:x.amount===''?'':String(x.amount)}),er=h('div',{'class':'err',role:'alert'});
+  sheet(inv(x)?'어떤 돈인지 고르기':'생활비로 적기',[h('p',{'class':'sub'},x.raw),h('label',{'for':'rs'},'사용처'),s,h('label',{'for':'ra'},'금액'),a,er,h('label',{},'분류를 고르면 바로 적혀요'),cats('',function(c){
+    var n=Number(a.value.replace(/[^\d-]/g,''));if(!n){er.textContent='금액을 적어 주세요.';return}
+    var v=s.value,inv0=c==='배당'?'배당 ':c==='투자 세금'?'투자 세금 ':'';
+    save('reg',Object.assign({shop:v,amount:n,cat:c},same(x)),function(d){
+      d.review=without(d.review,x);
+      if(x.date.slice(0,7)===d.ym)d.tx=[{row:0,key:'',date:x.date,time:'',who:x.who,shop:inv0+v,amount:c==='배당'?-Math.abs(n):n,cat:inv0?d.notSpent:c,plus:c==='배당',got:c==='배당'?c:'',cost:c==='투자 세금',wait:true}].concat(d.tx);
+    },function(){toast('적었어요.')});
+  },inv(x)&&['배당','투자 세금'])]);
+}
+function asset(){
+  var A=S.d.assets,debt=S.d.debt,plus=sum(A.filter(function(x){return x.kind!==debt})),minus=sum(A.filter(function(x){return x.kind===debt})),ks={};
+  A.forEach(function(x){(ks[x.kind]=ks[x.kind]||[]).push(x)});
+  return [head('자산'),h('section',{'class':'card'},h('div',{'class':'sub'},'순자산'),h('div',{'class':'big'},(plus-minus<0?'-':'')+won(plus-minus),h('small',{},'원')),
+      h('div',{'class':'who',style:'margin-top:16px'},h('div',{},h('span',{'class':'sub'},'가진 돈'),h('b',{'class':'num'},amt(plus))),h('div',{},h('span',{'class':'sub'},'갚을 돈'),h('b',{'class':'num'},amt(minus)))))]
+    .concat((S.d.invest.got||S.d.invest.cost)?[h('section',{'class':'card'},h('div',{'class':'sub'},S.d.invest.year+'년 투자'),h('div',{'class':'who',style:'margin-top:10px'},h('div',{},h('span',{'class':'sub'},'받은 배당'),h('b',{'class':'num minus'},amt(S.d.invest.got))),h('div',{},h('span',{'class':'sub'},'세금과 비용'),h('b',{'class':'num'},amt(S.d.invest.cost)))))]:[])
+    .concat(S.d.kinds.filter(function(k){return ks[k]}).map(function(k){return h('div',{},h('div',{'class':'day'},h('span',{},k),h('span',{'class':'num'},amt(sum(ks[k])))),h('div',{'class':'list'},ks[k].map(function(x){
+      return h('button',{'class':'row',disabled:!!x.wait,on:function(){assetEdit(x)}},h('div',{'class':'m'},h('b',{},x.name),h('span',{'class':'tag'},nm(x.who)+(x.date?' · '+x.date.slice(5).replace('-','/')+' 기준':''))),h('div',{'class':'r'},h('b',{'class':'num'},amt(x.amount))))})))}))
+    .concat([h('button',{'class':'btn btn2',style:'margin-top:12px',on:function(){assetEdit(null)}},'자산 추가'),h('p',{'class':'sub',style:'padding:0 4px'},'금액은 적은 날의 값이에요. 결제가 적혀도 저절로 줄지 않으니 가끔 고쳐 주세요.')]);
+}
+function sel(id,l,v,f){return h('select',{'class':'in',id:id},l.map(function(o){return h('option',{value:o,selected:o===v},f?f(o):o)}))}
+function assetEdit(x){
+  var n=h('input',{'class':'in',id:'an',value:x?x.name:'',placeholder:'생활비 통장'}),a=h('input',{'class':'in',id:'aa',inputmode:'numeric',value:x?String(x.amount):''}),
+      k=sel('ak',S.d.kinds,x&&x.kind),w=sel('aw',S.d.people.concat('함께'),x?x.who:S.d.me,nm),er=h('div',{'class':'err',role:'alert'});
+  sheet(x?'자산 고치기':'자산 추가',[h('p',{'class':'sub'},'계좌번호는 적지 마세요. 갚을 돈은 종류를 '+ro(S.d.debt)+' 골라요.'),h('label',{'for':'an'},'이름'),n,h('label',{'for':'ak'},'종류'),k,h('label',{'for':'aw'},'누구'),w,h('label',{'for':'aa'},'금액(원)'),a,er,
+    h('button',{'class':'btn',on:function(){
+      var v=Number(a.value.replace(/[^\d]/g,''));if(!n.value.trim()||a.value===''){er.textContent='이름과 금액을 적어 주세요.';return}
+      var y={name:n.value.trim(),kind:k.value,who:w.value,amount:v};
+      save('asset',Object.assign({},y,x?same(x):{}),function(d){if(x)Object.assign(here(d.assets,x),y,{date:d.today,wait:true});else d.assets.push(Object.assign({row:0,key:'',date:d.today,wait:true},y))},function(){toast('저장했어요.')});
+    }},'저장'),x&&h('button',{'class':'btn btn2',style:'margin-top:8px',on:function(){save('assetDel',same(x),function(d){d.assets=without(d.assets,x)},function(){toast('지웠어요.')})}},'지우기')]);
+}
+
+/* 설정 */
+function settings(){
+  sheet('설정',[h('p',{'class':'sub'},'이 휴대폰은 '+nm(S.d.me)+' 이름으로 쓰고 있어요.'),
+    h('button',{'class':'btn',on:function(){call('push',{},push)}},'카드 알림 연결하기'),
+    h('button',{'class':'btn btn2',style:'margin-top:8px',on:function(){
+      if(S.ops.length){toast('저장하는 중이에요. 잠시 뒤 다시 눌러 주세요.');return}
+      var t=S.token;forget();login('');call('out',{t:t},function(){},function(){});
+    }},'이 휴대폰에서 로그아웃')]);
+}
+function copy(v){
+  var i=h('input',{readonly:true,value:v}),b=h('button',{on:function(){
+    function ok(){b.textContent='복사됨';setTimeout(function(){b.textContent='복사'},2000)}
+    function old(){i.focus();i.setSelectionRange(0,v.length);try{document.execCommand('copy')&&ok()}catch(e){}}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(ok,old);else old();
+  }},'복사');
+  return h('div',{'class':'copy'},i,b);
+}
+function push(r){
+  var k=S.src||'app',L=h('div',{});
+  function body(){
+    var kakao=k==='kakao',st=[
+      ['단축어 앱에서 + 를 누르고 이름을 '+(kakao?'가계부 카톡':'가계부')+'으로 바꿔요.'],
+      ['자동화에서 알림을 고르고, 파란 앱을 눌러 '+(kakao?'카카오톡을 골라요.':'결제 알림이 오는 앱을 골라요. 처음엔 하나만 골라 시험하고, 잘 적히면 같은 단축어에 나머지 카드사, 은행, 지역화폐 앱을 더해요. 토스는 배당이나 투자 세금을 적고 싶을 때 마지막에 더해요. 같은 결제를 또 알려도 한 번만 적혀요.')],
+      kakao&&['필터 추가를 눌러 제목에 카드사 이름이 포함될 때로 정해요. 카톡 대화방 맨 위에 보이는 이름 그대로 적어요. 이 필터가 있어야 다른 대화가 휴대폰 밖으로 나가지 않아요.'],
+      ['URL 콘텐츠 가져오기를 추가하고 이 주소를 붙여 넣어요.',r.url],
+      ['펼침 화살표를 눌러 메소드는 POST, 본문 요청은 JSON으로 바꿔요.'],
+      ['새로운 필드 추가에서 텍스트를 고르고, 이름은 key, 값은 이걸 붙여 넣어요.',(kakao?'k.':'')+r.key],
+      ['텍스트 필드를 네 개 더 만들어요. 이름은 title, subtitle, body, app이고, 값에는 알림을 넣은 뒤 눌러서 제목, 부제, 본문, 앱을 차례로 골라요.'],
+      ['재생 버튼을 눌러 연결을 허용해요. 결제 알림이 아니라서 적지 않았어요, 라고 나오면 성공이에요.'],
+      ['첫 카드에서 자동화는 켜고 알리기는 꺼요. 그다음 ⓘ를 눌러 개인정보 보호에서 잠겨 있을 때 실행 허용을 켜요.']].filter(Boolean);
+    L.textContent='';
+    L.appendChild(h('div',{'class':'seg',style:'margin-top:14px'},[['app','앱 알림'],['kakao','카카오톡 알림']].map(function(t){return h('button',{'class':k===t[0]?'on':'',on:function(){k=t[0];body()}},t[1])})));
+    L.appendChild(h('ol',{'class':'steps'},st.map(function(s,i){return h('li',{},(i+1)+'. '+s[0],s[1]&&copy(s[1]))})));
+  }
+  body();
+  sheet('카드 알림 연결하기',[h('p',{'class':'sub'},'아이폰 iOS 27의 단축어 앱에서 해요. 카드가 여러 장이어도 단축어 하나로 돼요. 카카오톡으로 오는 카드만 하나 더 만들어요. 메뉴 이름이 조금 다르면 비슷한 것을 고르세요.'),L,
+    h('p',{'class':'sub'},'이 열쇠로는 새 결제를 보내기만 할 수 있고, 가계부를 볼 수는 없어요.'),h('button',{'class':'btn',on:close},'닫기')]);
+}
+function sheet(t,x){put('over',[h('div',{'class':'shade',on:close}),h('section',{'class':'sheet',role:'dialog','aria-modal':'true','aria-label':t},h('h2',{},t),x)])}
+function close(){put('over',null)}
+
+/* 앱으로 돌아오거나 켜 둔 동안 새 알림을 저절로 불러옴. 무언가 적거나 고르는 중에는 하지 않음 */
+function fresh(ms){if(!document.hidden&&S.d&&S.token&&!S.busy&&!S.ops.length&&Date.now()-S.last>ms&&!$('over').firstChild)load()}
+document.addEventListener('visibilitychange',function(){fresh(3000)});
+window.addEventListener('focus',function(){fresh(3000)});
+window.addEventListener('pageshow',function(){fresh(3000)});
+setInterval(function(){fresh(60000)},20000);
+boot();
+})();
