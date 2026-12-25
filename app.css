@@ -51,6 +51,8 @@ svg{display:block}
 .flow:last-child{margin-bottom:0}
 .left{border-top:1px solid var(--line);padding-top:14px}
 .left b{font-size:17px}
+.kinds{padding-bottom:8px}
+.kinds.ex .bar i{background:var(--sub)}
 .cat{display:block;width:100%;padding:11px 0}
 .cat .l{display:flex;margin-bottom:7px}
 .cat .l span:first-child{flex:1;font-weight:500}
