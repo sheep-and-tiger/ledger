@@ -265,11 +265,11 @@ function worth(){var f=function(b){return sum(S.d.assets.filter(function(x){retu
 function earned(l){return -sum(l.filter(function(x){return x.inc}))}
 function pairs(l,c){return h('div',{'class':'who'+(c||'')},l.map(function(x){return h('div',{},h('span',{'class':'sub'},x[0]),h('b',{'class':'num'},amt(x[1])))}))}
 function big(n){return h('div',{'class':'big'},(n<0?'-':'')+won(n),h('small',{},'원'))}
-/* 사람마다 수입과 지출, 맨 아래에 둘을 더한 값 */
+/* 둘을 더한 수입과 지출, 그 아래에 사람마다 */
 function each(total){
   var line=function(n,l,c){return h('div',{'class':'tr'+(c||'')},h('span',{},n),h('b',{'class':'num'},amt(earned(l))),h('b',{'class':'num'},amt(sum(l.filter(spent)))))};
   return h('div',{'class':'tbl'},h('div',{'class':'tr th'},h('span',{}),h('span',{},'수입'),h('span',{},'지출')),
-    S.d.people.map(function(p){return line(nm(p),S.d.tx.filter(function(x){return x.who===p}))}),total&&line('합계',S.d.tx,' all'));
+    total&&line('합계',S.d.tx,' all'),S.d.people.map(function(p){return line(nm(p),S.d.tx.filter(function(x){return x.who===p}))}));
 }
 /* 홈: 두 사람의 총 자산과 이번 달. 언제나 이번 달을 보여 줌 */
 function home(){

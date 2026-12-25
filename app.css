@@ -31,13 +31,15 @@ svg{display:block}
 .more{display:flex;align-items:center;margin-bottom:4px}
 .more span{flex:1}
 .tr{display:flex;align-items:baseline;padding:7px 0}
-.tr>*{flex:1.25;text-align:right;font-weight:600;font-size:16px}
-.tr>:first-child{flex:.9;text-align:left;font-weight:500;white-space:nowrap}
+.tr:last-child{padding-bottom:0}
+.tr>*{flex:1 1 auto;width:39%;text-align:right;font-weight:600;font-size:16px}
+.tr>:first-child{width:22%;text-align:left;font-weight:500;white-space:nowrap}
 .th{padding-bottom:0}
 .th>*{color:var(--sub);font-size:14px;font-weight:400}
-.all{border-top:1px solid var(--line);margin-top:7px;padding:12px 0 0}
-.all>:first-child{font-weight:600}
-.cmp{border-top:1px solid var(--line);margin-top:7px;padding-top:12px}
+.all{border-bottom:1px solid var(--line);margin-bottom:7px;padding:5px 0 12px}
+.all>*{font-weight:700}
+.all>:first-child{font-weight:700}
+.cmp{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
 .flow{margin-bottom:16px}
 .flow .l,.left{display:flex;align-items:baseline}
 .flow .l{margin-bottom:8px}
