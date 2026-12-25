@@ -23,14 +23,32 @@ svg{display:block}
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin-bottom:12px}
 .seg button{flex:1;height:40px;text-align:center;border-radius:10px;font-weight:600;color:var(--sub)}
 .seg button.on{background:var(--card);color:var(--ink)}
-.duo{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:18px 0 12px;background:var(--soft)}
-.duo i{display:block;height:12px}
-.g{background:var(--green)}.o{background:var(--orange)}
 .who{display:flex}
 .who div{flex:1}
 .io{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
 .who b{display:block;font-size:17px;font-weight:600}
-.dot{display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:6px}
+.tap{display:block;width:100%}
+.more{display:flex;align-items:center;margin-bottom:4px}
+.more span{flex:1}
+.tr{display:flex;align-items:baseline;padding:7px 0}
+.tr>*{flex:1.25;text-align:right;font-weight:600;font-size:16px}
+.tr>:first-child{flex:.9;text-align:left;font-weight:500;white-space:nowrap}
+.th{padding-bottom:0}
+.th>*{color:var(--sub);font-size:14px;font-weight:400}
+.all{border-top:1px solid var(--line);margin-top:7px;padding:12px 0 0}
+.all>:first-child{font-weight:600}
+.cmp{border-top:1px solid var(--line);margin-top:7px;padding-top:12px}
+.flow{margin-bottom:16px}
+.flow .l,.left{display:flex;align-items:baseline}
+.flow .l{margin-bottom:8px}
+.flow span,.left span{flex:1;font-weight:600}
+.flow b{font-size:24px;letter-spacing:-.01em}
+.flow .bar{height:12px;border-radius:6px}
+.flow .bar i{height:12px;border-radius:6px}
+.flow.ex .bar i{background:var(--sub)}
+.flow:last-child{margin-bottom:0}
+.left{border-top:1px solid var(--line);padding-top:14px}
+.left b{font-size:17px}
 .cat{display:block;width:100%;padding:11px 0}
 .cat .l{display:flex;margin-bottom:7px}
 .cat .l span:first-child{flex:1;font-weight:500}

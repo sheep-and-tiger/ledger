@@ -21,7 +21,7 @@ function h(tag,a){
   return e;
 }
 var P={
-  home:'M4 20V10M10 20V4M16 20v-8M21 20H3',
+  home:'M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z',month:'M4 20V10M10 20V4M16 20v-8M21 20H3',
   list:'M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01',
   add:'M12 5v14M5 12h14',
   check:'M20 7L10 17l-5-5',
@@ -202,6 +202,7 @@ function load(then){
 /* 화면에 쓸 내용 = 서버에서 온 내용 + 아직 저장 중인 고침 */
 function show(){
   if(!S.c)return;
+  var now=S.c.today.slice(0,7);if(S.tab==='home'&&S.ym!==now){S.ym=now;if(!S.m[now])load()} // 홈은 언제나 이번 달
   var m=S.m[S.ym],d=Object.assign({},S.c,{ym:S.ym,tx:m?m.tx:[],prev:m?m.prev:{all:0},wait:!m});
   if(S.ops.length){d=JSON.parse(JSON.stringify(d));S.ops.forEach(function(o){o.fn(d)})}
   S.d=d;
@@ -227,11 +228,15 @@ function without(l,x){var y=here(l,x);return l.filter(function(z){return z!==y})
 function spent(x){return x.cat!==S.d.notSpent}
 function sum(l){return l.reduce(function(a,x){return a+x.amount},0)}
 function todo(){return S.d.misc.length+S.d.review.length}
-function go(t){return function(){S.tab=t;if(t!=='list')S.cat='';draw();window.scrollTo(0,0)}}
-function draw(){put('main',{home:home,list:list,add:add,check:check,asset:asset}[S.tab]());bar()}
+function go(t){return function(){
+  S.tab=t;if(t!=='list')S.cat='';
+  if(t==='home')show();else draw();
+  window.scrollTo(0,0);
+}}
+function draw(){put('main',{home:home,month:month,list:list,add:add,check:check,asset:asset}[S.tab]());bar()}
 function bar(){
   var n=todo();
-  put('tabs',h('nav',{'class':'tabs'},[['home','이번 달'],['list','내역'],['add','적기'],['check','확인'],['asset','자산']].map(function(t){
+  put('tabs',h('nav',{'class':'tabs'},[['home','홈'],['month','이번 달'],['list','내역'],['add','적기'],['check','확인'],['asset','자산']].map(function(t){
     var b=h('button',{'class':S.tab===t[0]?'on':'','aria-current':S.tab===t[0]?'page':false,on:function(){if(S.tab!==t[0]||S.cat)go(t[0])()}},icon(t[0],26),t[1],t[0]==='check'&&n>0&&h('span',{'class':'badge'},n>99?'99+':n));
     return b;
   })));
@@ -253,23 +258,46 @@ function head(title){
 function seg(){return h('div',{'class':'seg',role:'group','aria-label':'누구의 지출'},[''].concat(S.d.people).map(function(n){return h('button',{'class':S.who===n?'on':'','aria-pressed':S.who===n?'true':'false',on:function(){S.who=n;draw()}},n?nm(n):'전체')}))}
 function mine(){return S.d.tx.filter(function(x){return !S.who||x.who===S.who})}
 
-function cur0(){return S.d.ym===S.d.today.slice(0,7)}
+function month0(){return S.d.today.slice(0,7)}
+function cur0(){return S.d.ym===month0()}
+/* 가진 돈, 갚을 돈: 홈과 자산 탭이 같은 셈을 씀 */
+function worth(){var f=function(b){return sum(S.d.assets.filter(function(x){return (x.kind===S.d.debt)===b}))},p=f(false),m=f(true);return {plus:p,minus:m,net:p-m}}
+function earned(l){return -sum(l.filter(function(x){return x.inc}))}
+function pairs(l,c){return h('div',{'class':'who'+(c||'')},l.map(function(x){return h('div',{},h('span',{'class':'sub'},x[0]),h('b',{'class':'num'},amt(x[1])))}))}
+function big(n){return h('div',{'class':'big'},(n<0?'-':'')+won(n),h('small',{},'원'))}
+/* 사람마다 수입과 지출, 맨 아래에 둘을 더한 값 */
+function each(total){
+  var line=function(n,l,c){return h('div',{'class':'tr'+(c||'')},h('span',{},n),h('b',{'class':'num'},amt(earned(l))),h('b',{'class':'num'},amt(sum(l.filter(spent)))))};
+  return h('div',{'class':'tbl'},h('div',{'class':'tr th'},h('span',{}),h('span',{},'수입'),h('span',{},'지출')),
+    S.d.people.map(function(p){return line(nm(p),S.d.tx.filter(function(x){return x.who===p}))}),total&&line('합계',S.d.tx,' all'));
+}
+/* 홈: 두 사람의 총 자산과 이번 달. 언제나 이번 달을 보여 줌 */
 function home(){
-  var L=cur0()&&S.d.last,l=mine().filter(spent),t=sum(l),pv=S.who?S.d.prev[S.who]||0:S.d.prev.all,df=t-pv,by={},cur=S.d.ym===S.d.today.slice(0,7),n=todo();
-  l.forEach(function(x){by[x.cat]=(by[x.cat]||0)+x.amount});
-  var cs=Object.keys(by).filter(function(k){return by[k]!==0}).sort(function(a,b){return by[b]-by[a]}),mx=cs.length?Math.max(1,by[cs[0]]):1;
-  var G=function(k){return -sum(mine().filter(function(x){return x.got&&(x.got==='배당')===k}))},got=[['지역화폐 캐시백과 정책수당',G(false)],['배당',G(true)]].filter(function(x){return x[1]>0}),cost=sum(mine().filter(function(x){return x.cost})),inc=-sum(mine().filter(function(x){return x.inc})),ps=S.d.people.map(function(p){return sum(S.d.tx.filter(function(x){return spent(x)&&x.who===p}))}),pt=Math.max(1,ps[0]+ps[1]);
-  if(S.d.wait)return [head(),seg(),h('div',{'class':'card empty'},'이 달을 불러오는 중이에요.')];
-  return [head(),seg(),
+  var L=S.d.last,n=todo(),w=worth(),m=+S.d.today.slice(5,7);
+  return [head('부부 가계부'),
     !WEB&&/^https:/.test(PAGE)&&apiId(API)&&h('button',{'class':'need',style:'background:var(--soft);color:var(--ink)',on:moveApp},h('span',{},'맨 위 안내가 없는 새 앱으로 옮기기'),icon('right',20)),
     n>0&&h('button',{'class':'need',on:go('check')},h('span',{},'확인할 것이 '+n+'건 있어요'),icon('right',20)),
-    h('section',{'class':'card'},h('div',{'class':'sub'},(S.who?nm(S.who)+' ':'')+(cur?'이번 달 지출':'쓴 돈')),h('div',{'class':'big'},(t<0?'-':'')+won(t),h('small',{},'원')),
-      pv>0&&h('div',{'class':'sub',style:'margin-top:4px'},(cur?'지난달 이맘때':'그 전달')+(df===0?'와 같아요':'보다 '+won(df)+'원 '+(df>0?'많아요':'적어요'))),
-      !S.who&&[h('div',{'class':'duo','aria-hidden':'true'},h('i',{'class':'g',style:'width:'+(Math.max(0,ps[0])/pt*100)+'%'}),h('i',{'class':'o',style:'width:'+(Math.max(0,ps[1])/pt*100)+'%'})),
-        h('div',{'class':'who'},S.d.people.slice(0,2).map(function(p,i){return h('div',{},h('span',{'class':'sub'},h('i',{'class':'dot '+(i?'o':'g')}),nm(p)),h('b',{'class':'num'},amt(ps[i])))}))],
-      inc>0&&h('div',{'class':'who io'},h('div',{},h('span',{'class':'sub'},'들어온 돈'),h('b',{'class':'num'},amt(inc))),h('div',{},h('span',{'class':'sub'},'쓰고 남은 돈'),h('b',{'class':'num'},amt(inc-t))))),
+    h('button',{'class':'card tap',id:'worth',on:go('asset')},h('div',{'class':'sub more'},h('span',{},'총 자산'),icon('right',18)),
+      S.d.assets.length?[big(w.plus),w.minus>0&&pairs([['갚을 돈',w.minus],['순자산',w.net]],' io')]:h('div',{},'자산을 등록하면 여기에 보여요.')),
+    h('button',{'class':'card tap',id:'now',on:go('month')},h('div',{'class':'sub more'},h('span',{},m+'월 수입과 지출'),icon('right',18)),
+      S.d.wait?h('div',{'class':'sub'},'불러오는 중이에요.'):each(true)),
     L&&h('button',{'class':'card',style:'display:flex;width:100%;padding:16px 20px',on:go('list')},h('div',{style:'flex:1;min-width:0;padding-right:12px'},h('div',{'class':'tag'},'마지막으로 받은 알림 · '+(L.when.slice(0,10)===S.d.today?'오늘 ':(+L.when.slice(5,7))+'월 '+(+L.when.slice(8,10))+'일 ')+L.when.slice(11)),h('div',{style:'font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'},L.shop)),
-      h('div',{style:'text-align:right;flex:none'},h('b',{'class':'num'},L.got?'+'+amt(-L.amount):amt(L.amount)),!L.spent&&h('div',{'class':'tag'},'지출에 넣지 않음'))),
+      h('div',{style:'text-align:right;flex:none'},h('b',{'class':'num'},L.got?'+'+amt(-L.amount):amt(L.amount)),!L.spent&&h('div',{'class':'tag'},'지출에 넣지 않음')))];
+}
+/* 이번 달: 수입과 지출을 한 장에 나란히 */
+function month(){
+  var l=mine().filter(spent),t=sum(l),inc=earned(mine()),pv=S.who?S.d.prev[S.who]||0:S.d.prev.all,df=t-pv,by={},cur=cur0(),top=Math.max(1,inc,t);
+  l.forEach(function(x){by[x.cat]=(by[x.cat]||0)+x.amount});
+  var cs=Object.keys(by).filter(function(k){return by[k]!==0}).sort(function(a,b){return by[b]-by[a]}),mx=cs.length?Math.max(1,by[cs[0]]):1;
+  var G=function(k){return -sum(mine().filter(function(x){return x.got&&(x.got==='배당')===k}))},got=[['지역화폐 캐시백과 정책수당',G(false)],['배당',G(true)]].filter(function(x){return x[1]>0}),cost=sum(mine().filter(function(x){return x.cost}));
+  var flow=function(k,name,v){return h('div',{'class':'flow '+k},h('div',{'class':'l'},h('span',{},name),h('b',{'class':'num'},amt(v))),h('div',{'class':'bar','aria-hidden':'true'},v>0&&h('i',{style:'width:'+v/top*100+'%'})))};
+  if(S.d.wait)return [head(),seg(),h('div',{'class':'card empty'},'이 달을 불러오는 중이에요.')];
+  return [head(),seg(),
+    h('section',{'class':'card',id:'sum'},flow('in-','수입',inc),flow('ex','지출',t),
+      inc>0&&h('div',{'class':'left'},h('span',{},'남은 돈'),h('b',{'class':'num'},amt(inc-t)))),
+    (!S.who||pv>0)&&h('section',{'class':'card'},
+      !S.who&&each(),
+      pv>0&&h('div',{'class':'sub'+(S.who?'':' cmp')},'지출이 '+(cur?'지난달 이맘때':'그 전달')+(df===0?'와 같아요':'보다 '+won(df)+'원 '+(df>0?'많아요':'적어요')))),
     cs.length?h('section',{'class':'card',style:'padding-top:12px;padding-bottom:12px'},cs.map(function(k){return h('button',{'class':'cat',on:function(){S.cat=k;S.tab='list';draw();window.scrollTo(0,0)}},
         h('div',{'class':'l'},h('span',{},k),h('span',{'class':'num'},amt(by[k]))),h('div',{'class':'bar'},h('i',{style:'width:'+Math.max(0,by[k]/mx*100)+'%'})))}))
       :h('div',{'class':'card empty'},'아직 적힌 지출이 없어요. 카드 알림을 연결하거나 적기에서 한 줄로 적어 보세요.'),
@@ -347,10 +375,9 @@ function register(x){
   },inv(x)?['배당','투자 세금']:came(x)?['수입']:null)]);
 }
 function asset(){
-  var A=S.d.assets,debt=S.d.debt,plus=sum(A.filter(function(x){return x.kind!==debt})),minus=sum(A.filter(function(x){return x.kind===debt})),ks={};
+  var A=S.d.assets,w=worth(),ks={};
   A.forEach(function(x){(ks[x.kind]=ks[x.kind]||[]).push(x)});
-  return [head('자산'),h('section',{'class':'card'},h('div',{'class':'sub'},'순자산'),h('div',{'class':'big'},(plus-minus<0?'-':'')+won(plus-minus),h('small',{},'원')),
-      h('div',{'class':'who',style:'margin-top:16px'},h('div',{},h('span',{'class':'sub'},'가진 돈'),h('b',{'class':'num'},amt(plus))),h('div',{},h('span',{'class':'sub'},'갚을 돈'),h('b',{'class':'num'},amt(minus)))))]
+  return [head('자산'),h('section',{'class':'card'},h('div',{'class':'sub'},'순자산'),big(w.net),pairs([['총 자산',w.plus],['갚을 돈',w.minus]],' io'))]
     .concat((S.d.invest.got||S.d.invest.cost)?[h('section',{'class':'card'},h('div',{'class':'sub'},S.d.invest.year+'년 투자'),h('div',{'class':'who',style:'margin-top:10px'},h('div',{},h('span',{'class':'sub'},'받은 배당'),h('b',{'class':'num minus'},amt(S.d.invest.got))),h('div',{},h('span',{'class':'sub'},'세금과 비용'),h('b',{'class':'num'},amt(S.d.invest.cost)))))]:[])
     .concat(S.d.kinds.filter(function(k){return ks[k]}).map(function(k){return h('div',{},h('div',{'class':'day'},h('span',{},k),h('span',{'class':'num'},amt(sum(ks[k])))),h('div',{'class':'list'},ks[k].map(function(x){
       return h('button',{'class':'row',disabled:!!x.wait,on:function(){assetEdit(x)}},h('div',{'class':'m'},h('b',{},x.name),h('span',{'class':'tag'},nm(x.who)+(x.date?' · '+x.date.slice(5).replace('-','/')+' 기준':''))),h('div',{'class':'r'},h('b',{'class':'num'},amt(x.amount))))})))}))
