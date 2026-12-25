@@ -227,7 +227,9 @@ function here(l,x){var k=l.filter(function(y){return y.key===x.key});return k.fi
 function without(l,x){var y=here(l,x);return l.filter(function(z){return z!==y})}
 function spent(x){return x.cat!==S.d.notSpent}
 function sum(l){return l.reduce(function(a,x){return a+x.amount},0)}
-function todo(){return S.d.misc.length+S.d.review.length}
+/* 결제일을 몰라 아직 나눠 적지 못하는 할부. 같은 사람의 같은 카드는 한 번만 물음 */
+function ask0(){var k={};return (S.d.plans||[]).filter(function(x){var c=x.who+'|'+(x.card||x.shop);if(x.next||k[c])return false;k[c]=1;return true})}
+function todo(){return S.d.misc.length+S.d.review.length+ask0().length}
 function go(t){return function(){
   S.tab=t;if(t!=='list')S.cat='';
   if(t==='home')show();else draw();
@@ -308,13 +310,35 @@ function month(){
       pv>0&&h('div',{'class':'sub'+(S.who?'':' cmp')},'지출이 '+(cur?'지난달 이맘때':'그 전달')+(df===0?'와 같아요':'보다 '+won(df)+'원 '+(df>0?'많아요':'적어요')))),
     kinds('in-','수입 종류',mine().filter(isInc),srcOf,'+'),
     kinds('ex','지출 분류',l,function(x){return x.cat},'')||h('div',{'class':'card empty'},'아직 적힌 지출이 없어요. 카드 알림을 연결하거나 적기에서 한 줄로 적어 보세요.'),
+    cur&&plans(),
     got>0&&h('section',{'class':'card',style:'display:flex;padding:16px 20px'},h('div',{style:'flex:1'},h('div',{},'지역화폐 캐시백과 정책수당'),h('div',{'class':'tag'},'수입에 넣지 않아요')),h('b',{'class':'num'},amt(got))),
     cost>0&&h('section',{'class':'card',style:'display:flex;padding:16px 20px'},h('div',{style:'flex:1'},h('div',{},'투자 비용'),h('div',{'class':'tag'},'지출에 넣지 않아요')),h('b',{'class':'num'},amt(cost)))];
 }
+function md(d){return (+d.slice(5,7))+'월 '+(+d.slice(8))+'일'}
+/* 남은 할부: 카드 결제일마다 한 회분씩 지출로 적힘 */
+function plans(){
+  var l=(S.d.plans||[]).filter(function(x){return !S.who||x.who===S.who}).sort(function(a,b){return (a.next||'9')<(b.next||'9')?-1:1});
+  return l.length>0&&h('div',{id:'plans'},h('div',{'class':'day'},h('span',{},'남은 할부'),h('span',{'class':'num'},amt(l.reduce(function(a,x){return a+x.left},0)))),h('div',{'class':'list'},l.map(function(x){
+    return h('button',{'class':'row',on:function(){planEdit(x)}},h('div',{'class':'m'},h('b',{},x.shop),h('span',{'class':'tag'},[nm(x.who),x.card,x.next?md(x.next)+'에 '+(x.done+1)+'/'+x.months:x.months+'개월'].filter(Boolean).join(' · '))),
+      h('div',{'class':'r'},h('b',{'class':'num'},amt(x.share)),h('span',{'class':'tag'+(x.next?'':' warn')},x.next?'남은 '+amt(x.left):'결제일 필요')))})),h('p',{'class':'sub',style:'padding:0 4px'},'할부는 산 날이 아니라 카드 결제일마다 한 회분씩 지출로 적어요.'));
+}
+function planEdit(x){
+  var er=h('div',{'class':'err',role:'alert'}),day=!x.next&&x.card,i=day?h('input',{'class':'in',id:'pd',inputmode:'numeric',placeholder:'25'}):h('input',{'class':'in',id:'pd',type:'date',value:x.next||''});
+  sheet(x.shop,[h('p',{'class':'sub num',style:'margin:0 0 14px'},[nm(x.who),x.card,x.months+'개월 할부',x.done?x.done+'회까지 적음':'','남은 '+amt(x.left)].filter(Boolean).join(' · ')),
+    h('label',{'for':'pd'},day?x.card+'카드 결제일은 매달 며칠이에요?':'다음 카드 결제일'),i,er,
+    h('p',{'class':'sub',style:'margin-top:0'},day?'한 번 정하면 다음 할부부터 저절로 써요.':'이날 '+(x.done+1)+'회차 '+amt(x.share)+'을 지출로 적고, 다음부터 한 달씩 넘어가요.'),
+    h('button',{'class':'btn',on:function(){
+      var v=i.value.trim();
+      if(day){v=+v.replace(/\D/g,'');if(!(v>=1&&v<=31)){er.textContent='1에서 31 사이의 날짜를 적어 주세요.';return}
+        save('bill',{card:x.card,who:x.who,day:v},function(){},function(){toast('결제일을 정했어요.')},toast)}
+      else{if(!/^20\d\d-\d\d-\d\d$/.test(v)){er.textContent='날짜를 골라 주세요.';return}
+        save('plan',Object.assign({next:v},same(x)),function(d){here(d.plans,x).next=v},function(){toast('바꿨어요.')})}
+    }},'저장')]);
+}
 function txRow(x,day){
-  var out=!spent(x)&&!isInc(x),tag=isInc(x)?srcOf(x):x.moved?'옮긴 돈':x.cat||S.d.none;
+  var out=!spent(x)&&!isInc(x),tag=isInc(x)?srcOf(x):x.plan==='buy'?x.memo:x.moved?'옮긴 돈':x.cat||S.d.none;
   if(x.wait)return h('div',{'class':'row out'},h('div',{'class':'m'},h('b',{},x.shop),h('span',{'class':'tag'},nm(x.who))),h('div',{'class':'r'},x.amount?h('b',{'class':'num'},x.plus?'+'+amt(-x.amount):amt(x.amount)):null,h('span',{'class':'tag'},'적는 중')));
-  return h('button',{'class':'row'+(out?' out':''),on:function(){edit(x)}},h('div',{'class':'m'},h('b',{},x.shop),h('span',{'class':'tag'},[day?x.date.slice(5).replace('-','/'):'',nm(x.who),x.card?x.card+(x.type&&x.type!=='확인'?' '+x.type:''):x.type==='확인'?'':x.type,x.time].filter(Boolean).join(' · '))),
+  return h('button',{'class':'row'+(out?' out':''),on:function(){edit(x)}},h('div',{'class':'m'},h('b',{},x.shop),h('span',{'class':'tag'},[day?x.date.slice(5).replace('-','/'):'',nm(x.who),x.card?x.card+(x.type&&x.type!=='확인'?' '+x.type:''):x.type==='확인'?'':x.type,x.plan==='share'?x.memo:'',x.time].filter(Boolean).join(' · '))),
     h('div',{'class':'r'},h('b',{'class':'num'+(x.amount<0?' minus':'')},x.plus?'+'+amt(-x.amount):amt(x.amount)),h('span',{'class':'tag'+(x.cat===S.d.none?' warn':'')},tag)));
 }
 function list(){
@@ -335,13 +359,14 @@ function edit(x){
     x.got==='배당'&&h('p',{'class':'sub'},'배당이라 수입에 더했어요.'),
     (x.inc||x.moved)&&h('p',{'class':'sub'},x.inc?'옮긴 돈이나 빌려준 돈을 받은 것이면 아래를 누르세요. 그러면 수입에 더하지 않아요.':'옮긴 돈이라 수입에 더하지 않았어요.'),
     (x.inc||x.moved)&&h('button',{'class':'btn btn2',style:'margin-bottom:8px',on:function(){setInc(x,!x.inc)}},x.inc?'옮긴 돈이에요':'수입이에요'),
-    plain&&h('label',{},'분류'),plain&&cats(x.cat,function(c){setCat(x,c)}),
+    x.plan==='buy'&&h('p',{'class':'sub'},'할부라서 산 날에는 지출에 넣지 않고, 카드 결제일마다 한 회분씩 적어요. 여기서 고른 분류로 적혀요.'),
+    plain&&h('label',{},'분류'),plain&&cats(x.plan==='buy'?'':x.cat,function(c){setCat(x,c)}),
     plain&&h('p',{'class':'sub'},'고르면 같은 사용처는 다음부터 이 분류로 적혀요. 내 계좌끼리 옮긴 돈과 카드값은 '+S.d.notSpent+'을 고르세요.'),
     x.hand&&h('button',{'class':'btn btn2',on:function(){del(x)}},'이 줄 지우기')]);
 }
 function same(x){return {row:x.row,key:x.key}}
 function setCat(x,c){
-  save('cat',Object.assign({cat:c},same(x)),function(d){d.misc=without(d.misc,x);here(d.tx,x).cat=c},function(){toast(ro(c)+' 바꿨어요.')});
+  save('cat',Object.assign({cat:c},same(x)),function(d){d.misc=without(d.misc,x);if(x.plan!=='buy')here(d.tx,x).cat=c},function(){toast(ro(c)+' 바꿨어요.')});
 }
 function setSrc(x,c){save('src',Object.assign({cat:c},same(x)),function(d){here(d.tx,x).src=c},function(){toast(c.replace(/\s?수입$/,'')+' 수입으로 바꿨어요.')})}
 function setInc(x,on){save('inc',Object.assign({on:on?1:0},same(x)),function(d){var y=here(d.tx,x);y.inc=on;y.moved=!on},function(){toast(on?'수입으로 바꿨어요.':'옮긴 돈으로 바꿨어요.')})}
@@ -365,8 +390,10 @@ function add(){
 }
 function check(){
   var m=S.d.misc,r=S.d.review;
-  if(!m.length&&!r.length)return [head('확인'),h('div',{'class':'card empty'},'확인할 것이 없어요.')];
-  return [head('확인'),r.length>0&&h('div',{'class':'day'},h('span',{},'어떤 돈인지 골라 주세요')),
+  var q=ask0();
+  if(!m.length&&!r.length&&!q.length)return [head('확인'),h('div',{'class':'card empty'},'확인할 것이 없어요.')];
+  return [head('확인'),q.length>0&&h('div',{'class':'day'},h('span',{},'카드 결제일을 알려 주세요')),q.length>0&&h('div',{'class':'list'},q.map(function(x){
+      return h('button',{'class':'row',on:function(){planEdit(x)}},h('div',{'class':'m'},h('b',{},(x.card||'할부')+(x.card?'카드 결제일':' 결제일')),h('span',{'class':'tag'},nm(x.who)+' · '+x.shop+' 할부를 나눠 적으려면 필요해요')),h('div',{'class':'r'},h('span',{'class':'tag warn'},'정하기')))})),r.length>0&&h('div',{'class':'day'},h('span',{},'어떤 돈인지 골라 주세요')),
     r.map(function(x){return h('section',{'class':'card'},h('div',{'class':'l',style:'display:flex'},h('b',{style:'flex:1;font-size:17px'},x.shop||'내용 확인'),h('b',{'class':'num',style:'font-size:17px'},x.amount===''?'금액 확인':amt(x.amount))),
       h('div',{'class':'sub',style:'margin-top:3px'},(x.who?nm(x.who)+' · ':'')+x.date.slice(5).replace('-','/')+' · '+x.why),
       h('div',{'class':'pair'},h('button',{'class':'btn btn2',on:function(){save('drop',same(x),function(d){d.review=without(d.review,x)},function(){toast('목록에서 뺐어요.')})}},'아니에요'),h('button',{'class':'btn',on:function(){register(x)}},inv(x)?'적을래요':came(x)?'적을래요':'생활비예요')))}),
