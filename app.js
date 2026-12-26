@@ -231,7 +231,20 @@ function sum(l){return l.reduce(function(a,x){return a+x.amount},0)}
 /* 결제일을 몰라 아직 나눠 적지 못하는 할부. 같은 사람의 같은 카드는 한 번만 물음 */
 function ask0(){var k={};return (S.d.plans||[]).filter(function(x){var c=x.who+'|'+(x.card||x.shop);if(x.next||k[c])return false;k[c]=1;return true})}
 /* 알림의 잔액이 적어 둔 금액과 달라, 같은 통장인지 물어볼 자산 */
-function ask1(){return S.d.assets.filter(function(x){return x.ask})}
+function ask1(){return S.d.assets.filter(function(x){return x.ask||x.q})}
+/* 바로 고르는 지갑. 이름은 서버가 보냄. 한 사람의 지갑 하나를 [잔액, 캐시백] 줄로 돌려줌 */
+function wal(who,i){return [0,1].map(function(p){return S.d.assets.filter(function(x){return x.w&&x.w[0]===i&&x.w[1]===p&&x.who===who})[0]||null})}
+/* 잔액과 캐시백 두 줄을 한 줄로 묶어 보임 */
+function bundle(l){
+  var W=S.d.wals||[],out=[];
+  l.forEach(function(x){
+    var w=x.w&&W[x.w[0]],g=w&&w.parts&&wal(x.who,x.w[0]);
+    if(!g||!g[0]||x!==g[0]&&x!==g[1]){out.push(x);return}
+    if(x===g[1])return;
+    out.push(Object.assign({},x,{of:x,name:w.name,amount:x.amount+(g[1]?g[1].amount:0),note:g[1]?w.parts[0]+' '+amt(g[0].amount)+' · '+w.parts[1]+' '+amt(g[1].amount):w.parts[1]+'까지 합친 금액'}));
+  });
+  return out;
+}
 function todo(){return S.d.misc.length+S.d.review.length+ask0().length+ask1().length}
 function go(t){return function(){
   S.tab=t;S.q='';S.hits=null;S.day='';S.cal='';if(t!=='list')S.cat='';
@@ -338,7 +351,7 @@ function homeBody(){
   if(S.q)return hits();
   var L=S.d.last,n=todo(),w=worth(),m=+S.d.today.slice(5,7),c=cycle(),all=sum(c.tx);
   var cats1=group(c.tx,function(x){return x.cat}).sort(function(a,b){return b.sum-a.sum}),shop=group(c.tx,function(x){return x.shop.trim()});
-  var pays=group(c.tx,payOf).sort(function(a,b){return b.sum-a.sum}),bank=S.d.assets.filter(function(x){return x.kind===S.d.kinds[0]});
+  var pays=group(c.tx,payOf).sort(function(a,b){return b.sum-a.sum}),bank=bundle(S.d.assets.filter(function(x){return x.kind===S.d.kinds[0]}));
   var often=shop.filter(function(g){return g.n>1}).sort(function(a,b){return b.n-a.n||b.sum-a.sum}).slice(0,5),most=shop.filter(function(g){return g.sum>0}).sort(function(a,b){return b.sum-a.sum}).slice(0,5);
   var rank=function(t,l,f,none){return h('div',{},h('div',{'class':'sub'},t),l.length?l.map(function(g,i){return h('button',{on:function(){peek(g.name,g.l)}},h('i',{},i+1),h('span',{},g.name),h('b',{'class':'num'},f(g)))}):h('p',{'class':'sub',style:'font-weight:400'},none))};
   return [
@@ -351,7 +364,7 @@ function homeBody(){
     c.tx.length>0&&h('section',{'class':'card',id:'cats'},h('div',{'class':'hd'},h('h2',{},'어디에 썼나'),h('span',{'class':'sub num'},c.label)),shares(S.wide||cats1.length<8?cats1:cats1.slice(0,6),all,pic,hue),cats1.length>7&&h('button',{'class':'link',style:'width:100%;text-align:center',on:function(){S.wide=!S.wide;put('hb',homeBody())}},S.wide?'줄여 보기':'나머지 '+(cats1.length-6)+'개 더 보기')),
     most.length>0&&h('section',{'class':'card',id:'shops'},h('div',{'class':'hd'},h('h2',{},'단골 TOP 5'),h('span',{'class':'sub num'},c.label)),h('div',{'class':'rank'},rank('자주 간 곳',often,function(g){return g.n+'번'},'두 번 넘게 간 곳이 아직 없어요.'),rank('많이 쓴 곳',most,function(g){return manw(g.sum)},''))),
     (pays.length>0||bank.length>0)&&h('section',{'class':'card',id:'pays'},h('div',{'class':'hd'},h('h2',{},'결제수단'),h('span',{'class':'sub num'},c.label)),shares(pays,all,function(t){return t.charAt(0)},function(t){return HUE[(pays.map(function(g){return g.name}).indexOf(t)*3+2)%HUE.length]}),
-      bank.length>0&&h('div',{'class':pays.length?'bal':''},bank.map(function(x){return h('div',{},h('span',{},x.name+' · '+nm(x.who)),h('b',{'class':'num'},amt(x.amount)))}))),
+      bank.length>0&&h('div',{'class':pays.length?'bal':''},bank.map(function(x){return [h('div',{},h('span',{},x.name+' · '+nm(x.who)),h('b',{'class':'num'},amt(x.amount))),x.note&&h('p',{'class':'num'},x.note)]}))),
     L&&h('button',{'class':'card',style:'display:flex;width:100%;padding:16px 20px',on:go('list')},h('div',{style:'flex:1;min-width:0;padding-right:12px'},h('div',{'class':'tag'},'마지막으로 받은 알림 · '+(L.when.slice(0,10)===S.d.today?'오늘 ':(+L.when.slice(5,7))+'월 '+(+L.when.slice(8,10))+'일 ')+L.when.slice(11)),h('div',{style:'font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'},L.shop)),
       h('div',{style:'text-align:right;flex:none'},h('b',{'class':'num'},L.got?'+'+amt(-L.amount):amt(L.amount)),!L.spent&&h('div',{'class':'tag'},'지출에 넣지 않음')))];
 }
@@ -510,16 +523,35 @@ function check(){
   var m=S.d.misc,r=S.d.review;
   var q=ask0(),b=ask1();
   if(!m.length&&!r.length&&!q.length&&!b.length)return [head('확인'),h('div',{'class':'card empty'},'확인할 것이 없어요.')];
-  return [head('확인'),b.length>0&&h('div',{'class':'day'},h('span',{},'같은 통장인지 알려 주세요')),b.map(function(x){return h('section',{'class':'card'},h('b',{style:'font-size:17px'},x.name),
+  return [head('확인'),b.length>0&&h('div',{'class':'day'},h('span',{},'잔액이 맞는지 알려 주세요')),b.map(function(x){
+      var w=x.w&&(S.d.wals||[])[x.w[0]],g=w&&w.parts?bundle([x])[0]:x,fix=function(){wallets(x.who)};
+      if(w)return h('section',{'class':'card'},h('b',{style:'font-size:17px'},w.name),h('div',{'class':'sub',style:'margin-top:3px'},nm(x.who)+' · '+(x.ask?md(x.ask.at.slice(0,10))+' '+x.ask.at.slice(11)+' 알림의 잔액은 '+amt(x.ask.amount)+'인데, 자산에는 '+amt(g.amount)+'으로 적혀 있어요.':x.q+'.'),!x.ask&&g.note&&h('div',{},'지금은 '+amt(g.amount)+' ('+g.note+')')),
+        h('div',{'class':'pair'},x.ask?[h('button',{'class':'btn btn2',on:function(){bankIs(x,0)}},'그대로 둘게요'),h('button',{'class':'btn',on:function(){bankIs(x,1)}},'알림대로 바꾸기')]:[h('button',{'class':'btn btn2',on:fix},'고칠래요'),h('button',{'class':'btn',on:function(){bankIs(x,1)}},'맞아요')]));
+      return h('section',{'class':'card'},h('b',{style:'font-size:17px'},x.name),
       h('div',{'class':'sub',style:'margin-top:3px'},nm(x.who)+' · '+md(x.ask.at.slice(0,10))+' '+x.ask.at.slice(11)+' 알림의 잔액은 '+amt(x.ask.amount)+'인데, 자산에는 '+amt(x.amount)+'으로 적혀 있어요. 같은 통장이면 알림의 잔액으로 바꾸고, 다음부터는 묻지 않고 고쳐요.'),
       h('div',{'class':'pair'},h('button',{'class':'btn btn2',on:function(){bankIs(x,0)}},'다른 통장이에요'),h('button',{'class':'btn',on:function(){bankIs(x,1)}},'같은 통장이에요')))}),q.length>0&&h('div',{'class':'day'},h('span',{},'카드 결제일을 알려 주세요')),q.length>0&&h('div',{'class':'list'},q.map(function(x){
       return h('button',{'class':'row',on:function(){planEdit(x)}},h('div',{'class':'m'},h('b',{},(x.card||'할부')+(x.card?'카드 결제일':' 결제일')),h('span',{'class':'tag'},nm(x.who)+' · '+x.shop+' 할부를 나눠 적으려면 필요해요')),h('div',{'class':'r'},h('span',{'class':'tag warn'},'정하기')))})),r.length>0&&h('div',{'class':'day'},h('span',{},'어떤 돈인지 골라 주세요')),
     r.map(function(x){return h('section',{'class':'card'},h('div',{'class':'l',style:'display:flex'},h('b',{style:'flex:1;font-size:17px'},x.shop||'내용 확인'),h('b',{'class':'num',style:'font-size:17px'},x.amount===''?'금액 확인':amt(x.amount))),
       h('div',{'class':'sub',style:'margin-top:3px'},(x.who?nm(x.who)+' · ':'')+x.date.slice(5).replace('-','/')+' · '+x.why),
-      h('div',{'class':'pair'},h('button',{'class':'btn btn2',on:function(){save('drop',same(x),function(d){d.review=without(d.review,x)},function(){toast('목록에서 뺐어요.')})}},'아니에요'),h('button',{'class':'btn',on:function(){register(x)}},inv(x)?'적을래요':came(x)?'적을래요':'생활비예요')))}),
+      h('div',{'class':'pair'},h('button',{'class':'btn btn2',on:function(){save('drop',same(x),function(d){d.review=without(d.review,x)},function(){toast('목록에서 뺐어요.')})}},'아니에요'),h('button',{'class':'btn',on:function(){register(x)}},inv(x)?'적을래요':came(x)?'적을래요':'생활비예요')),
+      x.pay>0&&S.d.wals&&h('button',{'class':'btn btn2',style:'margin-top:8px',on:function(){charge(x)}},S.d.wals[x.pay].name+'에 충전했어요'))}),
     m.length>0&&h('div',{'class':'day'},h('span',{},'분류를 골라 주세요')),m.length>0&&h('div',{'class':'list'},m.map(function(x){return txRow(x,true)}))];
 }
-function bankIs(x,on){save('bank',Object.assign({on:on},same(x)),function(d){var y=here(d.assets,x);if(on){y.amount=y.ask.amount;y.date=y.ask.at.slice(0,10);y.at=y.ask.at}y.ask=null},function(){toast(on?'잔액을 맞췄어요. 이제 알림이 오면 저절로 고쳐요.':'이 통장의 알림은 넣지 않을게요.')})}
+function bankIs(x,on){
+  var c=x.w&&wal(x.who,x.w[0])[1];
+  save('bank',Object.assign({on:on},same(x)),function(d){
+    var y=here(d.assets,x);
+    if(!y.ask){y.q='';return}
+    if(on){var z=c?here(d.assets,c):null,m=z?Math.min(z.amount||0,y.ask.amount):0;y.amount=y.ask.amount-m;if(z)z.amount=m;y.date=y.ask.at.slice(0,10);y.at=y.ask.at}
+    y.ask=null;
+  },function(){toast(!x.ask?'그대로 둘게요.':on?'잔액을 맞췄어요. 이제 알림이 오면 저절로 고쳐요.':x.w?'적어 둔 금액을 그대로 둘게요.':'이 통장의 알림은 넣지 않을게요.')});
+}
+/* 통장에서 페이로 나간 돈이 충전이면: 지출이 아니고, 등록한 지갑이 있으면 늘어남 */
+function charge(x){
+  var n=Number(x.amount),to=wal(x.who||S.d.me,x.pay)[0];
+  if(!n){register(x);return}
+  save('reg',Object.assign({pay:1,shop:x.shop,amount:n,cat:''},same(x)),function(d){d.review=without(d.review,x);if(to)here(d.assets,to).amount+=n},function(){toast(to?'충전한 만큼 늘렸어요.':'지출에 넣지 않았어요.')});
+}
 function inv(x){return /투자/.test(x.why)}
 function came(x){return /^(들어온 돈|외화로 들어온)/.test(x.why)}
 function register(x){
@@ -542,8 +574,8 @@ function asset(){
   A.forEach(function(x){(ks[x.kind]=ks[x.kind]||[]).push(x)});
   return [head('자산'),h('section',{'class':'card'},h('div',{'class':'sub'},'순자산'),big(w.net),pairs([['총 자산',w.plus],['갚을 돈',w.minus]],' io'))]
     .concat((S.d.invest.got||S.d.invest.cost)?[h('section',{'class':'card'},h('div',{'class':'sub'},S.d.invest.year+'년 투자'),h('div',{'class':'who',style:'margin-top:10px'},h('div',{},h('span',{'class':'sub'},'받은 배당'),h('b',{'class':'num minus'},amt(S.d.invest.got))),h('div',{},h('span',{'class':'sub'},'세금과 비용'),h('b',{'class':'num'},amt(S.d.invest.cost)))))]:[])
-    .concat(S.d.kinds.filter(function(k){return ks[k]}).map(function(k){return h('div',{},h('div',{'class':'day'},h('span',{},k),h('span',{'class':'num'},amt(sum(ks[k])))),h('div',{'class':'list'},ks[k].map(function(x){
-      return h('button',{'class':'row',disabled:!!x.wait,on:function(){assetEdit(x)}},h('div',{'class':'m'},h('b',{},x.name),h('span',{'class':'tag'},nm(x.who)+(x.at?' · '+x.at.slice(5).replace('-','/')+' 알림으로 맞춤':x.date?' · '+x.date.slice(5).replace('-','/')+' 기준':''))),h('div',{'class':'r'},h('b',{'class':'num'},amt(x.amount))))})))}))
+    .concat(S.d.kinds.filter(function(k){return ks[k]}).map(function(k){return h('div',{},h('div',{'class':'day'},h('span',{},k),h('span',{'class':'num'},amt(sum(ks[k])))),h('div',{'class':'list'},bundle(ks[k]).map(function(x){
+      return h('button',{'class':'row',disabled:!!x.wait,on:function(){if(x.w&&S.d.people.indexOf(x.who)>=0)wallets(x.who);else assetEdit(x.of||x)}},h('div',{'class':'m'},h('b',{},x.name),x.note&&h('span',{'class':'tag num',style:'display:block'},x.note),h('span',{'class':'tag'},nm(x.who)+(x.at?' · '+x.at.slice(5).replace('-','/')+' 알림으로 맞춤':x.date?' · '+x.date.slice(5).replace('-','/')+' 기준':''))),h('div',{'class':'r'},h('b',{'class':'num'},amt(x.amount))))})))}))
     .concat([h('button',{'class':'btn btn2',style:'margin-top:12px',on:function(){assetEdit(null)}},'자산 추가'),h('p',{'class':'sub',style:'padding:0 4px'},S.d.auto?'예금은 그 은행의 알림이 오면 저절로 바뀌어요. 이름에 은행 이름이 있어야 해요. 주식과 적금은 가끔 고쳐 주세요.':'금액은 적은 날의 값이에요. 결제가 적혀도 저절로 줄지 않으니 가끔 고쳐 주세요.')]);
 }
 /* 그림을 칸으로 나눔. 가로로 이어진 빈 곳으로 글줄을 찾고, 줄 사이가 좁은 것끼리 한 칸으로 묶음.
@@ -623,6 +655,49 @@ function readShot(g,ok,bad){
   shrink(g,function(a,b){call('ocr',{img:a},ok,function(m){if(b&&/못했/.test(m))call('ocr',{img:b},ok,bad);else bad(m)})},function(){bad('그림을 열지 못했어요. 다른 캡처를 골라 주세요.')});
 }
 function sel(id,l,v,f){return h('select',{'class':'in',id:id},l.map(function(o){return h('option',{value:o,selected:o===v},f?f(o):o)}))}
+/* 지갑 적기: 한 사람의 지갑을 한 화면에서 금액만 적음. 빈 칸은 자산에 넣지 않음 */
+function wallets(who){
+  var W=S.d.wals||[],box=h('div',{}),er=h('div',{'class':'err',role:'alert'});
+  function paint(){
+    var was=W.map(function(w,i){return wal(who,i).slice(0,w.parts?2:1).map(function(x){return x?x.amount:null})}),inp=[];
+    var num=function(i){var v=i.value.replace(/[^\d]/g,'');return v===''?null:Number(v)};
+    er.textContent='';
+    put(box,[h('div',{'class':'seg',role:'group','aria-label':'누구의 지갑인지',style:'margin-top:4px'},S.d.people.map(function(p){return h('button',{'class':p===who?'on':'','aria-pressed':p===who?'true':'false',on:function(){who=p;paint()}},nm(p))})),
+      W.map(function(w,i){
+        var a=h('input',{'class':'in',id:'w'+i,inputmode:'numeric',placeholder:'0원',value:was[i][0]==null?'':won(was[i][0])}),c=w.parts&&h('input',{'class':'in',id:'c'+i,inputmode:'numeric',placeholder:'모르면 비워 두세요',value:was[i][1]==null?'':won(was[i][1])});
+        var s=w.seen&&w.seen[who],from=was[i][0]==null&&s?s.v:null,say=h('p',{'class':'sub',role:'status'});
+        inp[i]=[a,c];
+        if(from!=null)a.value=won(from);
+        function tell(){
+          var x=num(a),y=c?num(c):null;
+          say.textContent=!c?'':from!=null?md(s.at.slice(0,10))+' '+s.at.slice(11)+' 알림의 잔액 '+amt(from)+'에는 '+w.parts[1]+'이 들어 있어요.'+(y?' 그래서 '+w.parts[1]+'을 뺀 금액을 '+w.parts[0]+'으로 적어요.':' '+w.parts[1]+'을 적으면 저절로 나눠요.')
+            :x!=null&&y!=null?'총 자산에는 둘을 더한 '+amt(x+y)+'이 들어가요.':x!=null?w.parts[1]+'을 모르면 '+w.parts[0]+'에 합친 금액을 적어 주세요.':'';
+        }
+        a.addEventListener('input',function(){from=null;er.textContent='';tell()});
+        if(c)c.addEventListener('input',function(){er.textContent='';if(from!=null){var y=num(c)||0;a.value=won(Math.max(0,from-y))}tell()});
+        tell();
+        return h('div',{},w.parts?[h('h3',{'class':'wn'},w.name),h('div',{'class':'two'},h('div',{},h('label',{'for':'w'+i},w.parts[0]),a),h('div',{},h('label',{'for':'c'+i},w.parts[1]),c)),say]:[h('label',{'for':'w'+i},w.name),a]);
+      }),
+      er,h('p',{'class':'sub'},'빈 칸은 자산에 넣지 않아요. 포인트는 적지 마세요.'),
+      h('button',{'class':'btn',id:'wsave',on:function(){
+        var vals=inp.map(function(p){return p.filter(Boolean).map(num)}),bad=W.filter(function(w,i){return w.parts&&vals[i][0]==null&&vals[i][1]!=null})[0];
+        if(bad){er.textContent=bad.name+' '+bad.parts[0]+'도 적어 주세요. 없으면 0을 적어요.';return}
+        if(JSON.stringify(vals)===JSON.stringify(was)){if(vals.some(function(v){return v[0]!=null}))close();else er.textContent='금액을 하나 이상 적어 주세요.';return}
+        var p0=who;
+        save('wallets',{who:p0,vals:vals,was:was},function(d){
+          vals.forEach(function(v,i){v.forEach(function(n,p){
+            var o=d.assets.filter(function(x){return x.w&&x.w[0]===i&&x.w[1]===p&&x.who===p0})[0];
+            if(String(v)===String(was[i]))return;
+            if(n==null){d.assets=d.assets.filter(function(x){return x!==o});return}
+            if(o)Object.assign(o,{amount:n,date:d.today,at:'',ask:null,q:''});
+            else d.assets.push({row:0,key:'',name:W[i].name+(W[i].parts?' '+W[i].parts[p]:''),who:p0,kind:d.cash||d.kinds[0],amount:n,date:d.today,w:[i,p],wait:true});
+          })});
+        },function(){toast('저장했어요.')});
+      }},'저장')]);
+  }
+  paint();
+  sheet('지갑 잔액 적기',box);
+}
 function assetEdit(x){
   var n=h('input',{'class':'in',id:'an',value:x?x.name:'',placeholder:'생활비 통장'}),a=h('input',{'class':'in',id:'aa',inputmode:'numeric',value:x?String(x.amount):''}),
       k=sel('ak',S.d.kinds,x&&x.kind),w=sel('aw',S.d.people.concat('함께'),x?x.who:S.d.me,nm),er=h('div',{'class':'err',role:'alert'}),cap=h('div',{});
@@ -632,7 +707,7 @@ function assetEdit(x){
     var hit=r.list.filter(function(y){return y.row===x.row||norm(y.name)===norm(x.name)});
     var one=hit.length===1?hit[0]:r.list.length===1?r.list[0]:null;
     if(one&&!one.opts){fill(one);return}
-    if(one)r={list:one.opts.map(function(a){return {name:one.name,amount:a}})};
+    if(one)r={list:one.opts.map(function(a,i){return {name:(one.tips||[])[i]||one.name,amount:a}})};
     else r={list:[].concat.apply([],r.list.map(function(y){return y.opts?y.opts.map(function(a){return {name:y.name,amount:a}}):[y]}))};
     put(cap,[h('p',{'class':'sub'},'어느 것을 적을까요?'),h('div',{'class':'chips'},r.list.map(function(y){return h('button',{on:function(){fill(y)}},(y.name||'이름 없음')+' '+amt(y.amount))}))]);
   }
@@ -646,7 +721,7 @@ function assetEdit(x){
     var bad=function(m){put(cap,h('p',{'class':'err',role:'alert'},m))};
     readShot(g,got,bad);
   });
-  sheet(x?'자산 고치기':'자산 추가',[f&&h('label',{'class':'btn btn2 file','for':'cap'},'잔액 캡처로 채우기'),f,cap,h('p',{'class':'sub'},'계좌번호는 적지 마세요. 갚을 돈은 종류를 '+ro(S.d.debt)+' 골라요.'),h('label',{'for':'an'},'이름'),n,h('label',{'for':'ak'},'종류'),k,h('label',{'for':'aw'},'누구'),w,h('label',{'for':'aa'},'금액(원)'),a,er,
+  sheet(x?'자산 고치기':'자산 추가',[!x&&S.d.wals&&h('button',{'class':'btn btn2 pay',on:function(){wallets(S.d.me)}},S.d.wals.map(function(w){return w.name.replace(/\s?머니$/,'')}).join(', ')),!x&&S.d.wals&&h('p',{'class':'sub'},'이름을 적지 않고 금액만 적어요.'),f&&h('label',{'class':'btn btn2 file','for':'cap'},'잔액 캡처로 채우기'),f,cap,h('p',{'class':'sub'},'계좌번호는 적지 마세요. 갚을 돈은 종류를 '+ro(S.d.debt)+' 골라요.'),h('label',{'for':'an'},'이름'),n,h('label',{'for':'ak'},'종류'),k,h('label',{'for':'aw'},'누구'),w,h('label',{'for':'aa'},'금액(원)'),a,er,
     h('button',{'class':'btn',on:function(){
       var v=Number(a.value.replace(/[^\d]/g,''));if(!n.value.trim()||a.value===''){er.textContent='이름과 금액을 적어 주세요.';return}
       var y={name:n.value.trim(),kind:k.value,who:w.value,amount:v};
@@ -674,7 +749,7 @@ function review(box,raw,fails,n){
   var id=function(y){return y.bank+'|'+norm(y.name).replace(norm(y.bank),'').replace(core(y.bank),'').replace(/^(은행|뱅크)/,'')};
   raw.forEach(function(y){
     var o=y.name&&rows.filter(function(z){return z.name&&id(z)===id(y)})[0];
-    if(!o){rows.push({name:y.name,read:y.name,bank:y.bank,amount:y.amount,opts:y.opts||[y.amount],side:y.side||[],ask:!!y.opts,weak:!!y.weak,sec:y.sec,shot:y.shot,row:y.row,key:y.key,who:S.d.me,on:!y.weak,open:!y.name&&!y.opts});return}
+    if(!o){rows.push({name:y.name,read:y.name,bank:y.bank,amount:y.amount,opts:y.opts||[y.amount],side:y.side||[],tips:y.tips||[],note:y.note||'',ask:!!y.opts,weak:!!y.weak,sec:y.sec,shot:y.shot,row:y.row,key:y.key,who:S.d.me,on:!y.weak,open:!y.name&&!y.opts});return}
     if(!o.row&&y.row){o.row=y.row;o.key=y.key}
     // 한 사진에서 확실히 읽었으면 다른 사진의 헷갈리는 후보는 묻지 않음
     if(y.opts){if(o.ask)y.opts.forEach(function(a){if(o.opts.indexOf(a)<0){o.opts.push(a);o.side=[]}});return}
@@ -699,11 +774,11 @@ function review(box,raw,fails,n){
     var choose=y.on&&y.amount===''&&(y.ask||y.opts.length>1),open=y.on&&y.open;
     return h('div',{'class':'got'+(y.on?'':' off')},h('div',{'class':'h'},
         h('button',{'class':'m','aria-expanded':open?'true':'false',on:function(){if(y.on){y.open=!y.open;paint()}}},h('b',{},y.to?y.to.name:y.name||'이름 없는 통장'),
-          !y.on&&y.weak&&h('span',{'class':'tag'},'통장인지 몰라 빼 두었어요 · '+y.opts.map(amt).join(' 또는 ')),
+          !y.on&&y.weak&&h('span',{'class':'tag'},(y.note||'통장인지 몰라 빼 두었어요')+' · '+y.opts.map(amt).join(' 또는 ')),
           y.on&&h('span',{'class':'tag'},h('span',{'class':y.to?'':'new'},y.to?'금액 고침':'새로 추가'),y.to?' · 지금 '+amt(y.to.amount):' · '+nm(y.who)+' · '+y.kind)),
         !choose&&!open&&h('b',{'class':'num r'},y.amount===''?'':amt(y.amount)),h('button',{'class':'link',on:function(){y.on=!y.on;if(y.on&&y.weak&&y.amount===''&&y.opts.length===1)y.amount=y.opts[0];er.textContent='';paint()}},y.on?'빼기':'넣기')),
       choose&&h('p',{'class':'sub',style:y.ask?'color:var(--warnInk)':''},y.ask?'확인해 주세요. 이 통장의 금액을 눌러 주세요.':'사진마다 금액이 달라요. 맞는 금액을 골라 주세요.'),
-      choose&&h('div',{'class':'chips',style:'margin-bottom:6px'},y.opts.map(function(a,i){return h('button',{on:function(){pick(y,i)}},amt(a))}).concat(y.ask?h('button',{on:function(){y.ask=false;y.opts=[''];y.open=true;paint()}},'직접 적기'):h('button',{on:function(){part(y)}},'서로 다른 통장이에요'))),
+      choose&&h('div',{'class':'chips',style:'margin-bottom:6px'},y.opts.map(function(a,i){return h('button',{on:function(){pick(y,i)}},amt(a)+(y.tips[i]?' · '+y.tips[i]:''))}).concat(y.ask?h('button',{on:function(){y.ask=false;y.opts=[''];y.open=true;paint()}},'직접 적기'):h('button',{on:function(){part(y)}},'서로 다른 통장이에요'))),
       y.on&&y.hint&&h('p',{'class':'sub',style:'color:var(--warnInk)'},'이미 적힌 자산이 있어요: '+y.hint+'. 같은 통장이면 눌러서 골라 주세요.'),
       y.on&&y.to&&y.read&&norm(y.to.name)!==norm(y.read)&&h('p',{'class':'sub'},'캡처의 이름: '+y.read),
       open&&!choose&&field('input',y,'amount',{inputmode:'numeric',value:y.amount===''?'':won(y.amount),'aria-label':'금액'},function(v){v=v.replace(/[^\d]/g,'');return v===''?'':Number(v)}),
