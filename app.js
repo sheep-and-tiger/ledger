@@ -266,6 +266,52 @@ function bar(off){
   var n=todo();
   put('tabs',h('nav',{'aria-label':'메뉴'},MENU.map(function(m){var on=S.top===m[0];return h('button',{'class':on?'on':'','aria-current':on?'page':'false','aria-label':m[2]+(m[0]==='write'&&n?' 확인할 것 '+n+'건':''),on:go(m[0])},icon(m[1],20),h('span',{},m[2]),m[0]==='write'&&n>0&&h('i',{'class':'badge'},n))})));
 }
+/* 화면을 옆으로 밀어 메뉴 넘기기. 메뉴의 첫 화면에서만 되고, 화면 양 끝에서 시작한 밀기는 휴대폰의 뒤로 가기에 맡김 */
+var G=null,AN=null,SW=0;
+function calm(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}
+function shift(x,ms,fn){
+  var m=$('main'),t=0,end=function(){clearTimeout(t);AN=null;m.style.transition=x?'none':'';if(!x)m.style.transform='';fn&&fn()};
+  m.style.transition='transform '+ms+'ms ease-out';m.style.transform='translate3d('+x+'px,0,0)';AN=end;t=setTimeout(end,ms);
+}
+function side(k){var i=MENU.map(function(m){return m[0]}).indexOf(S.top)+k;return MENU[i]?MENU[i][0]:null}
+function rolls(e){for(;e&&e.nodeType===1&&e!==document.body;e=e.parentNode)if(e.scrollWidth>e.clientWidth+1&&/auto|scroll/.test(getComputedStyle(e).overflowX))return true;return false}
+function hold(e){
+  while(AN)AN();
+  G=null;SW=0;var t=e.touches[0],w=window.innerWidth,z=window.visualViewport,o=e.target,sel=window.getSelection&&String(getSelection());
+  if(!S.d||S.page!==S.top||S.nav.length||e.touches.length>1||!$('tabs').firstChild||$('over').firstChild||t.clientX<30||t.clientX>w-30||z&&z.scale>1.05||sel)return;
+  if(o.closest&&o.closest('input,select,textarea,#over,#toast')||rolls(o))return;
+  G={x:t.clientX,y:t.clientY,w:w,dx:0,on:0,lx:t.clientX,lt:e.timeStamp,v:0};
+  o.addEventListener('touchmove',drag,{passive:false});o.addEventListener('touchend',drop);o.addEventListener('touchcancel',drop); // 미는 사이에 화면이 새로 그려져 그 자리가 없어져도 손가락을 따라감
+}
+function drag(e){
+  if(!G||G.e===e)return;
+  G.e=e;
+  if(e.touches.length>1){G.v=G.dx=0;drop(e);return}
+  var t=e.touches[0],dx=t.clientX-G.x,dy=Math.abs(t.clientY-G.y),ax=Math.abs(dx);
+  if(!G.on){
+    if(dy>10&&dy*1.8>ax){G=null;return}   // 위아래로 보는 중
+    if(ax<12||ax<dy*1.8)return;
+    if(e.cancelable===false){G=null;return}
+    G.on=1;G.x+=dx>0?12:-12;dx=t.clientX-G.x;
+  }
+  if(e.cancelable!==false)e.preventDefault();
+  var d=e.timeStamp-G.lt;if(d>0){G.v=.6*(t.clientX-G.lx)/d+.4*G.v;G.lx=t.clientX;G.lt=e.timeStamp}
+  G.dx=dx;
+  if(!calm()){var m=$('main');m.style.transition='none';m.style.transform='translate3d('+(side(dx<0?1:-1)===null?dx/5:dx)+'px,0,0)'}
+}
+function drop(e){
+  var g=G,o=e.target;o.removeEventListener('touchmove',drag,{passive:false});o.removeEventListener('touchend',drop);o.removeEventListener('touchcancel',drop);
+  if(!g)return;G=null;if(!g.on)return;
+  SW=Date.now();
+  var k=g.dx<0?1:-1,to=side(k),v=e.timeStamp-g.lt>90?0:-g.v*k,ok=e.type==='touchend'&&to!==null&&!$('over').firstChild&&(Math.abs(g.dx)>g.w*.25&&v>-.2||Math.abs(g.dx)>30&&v>.4);
+  if(!ok){if(!calm())shift(0,160);return}
+  if(calm()){go(to)();return}
+  shift(-k*g.w,110,function(){go(to)();$('main').style.transform='translate3d('+k*g.w*.4+'px,0,0)';$('main').getBoundingClientRect();shift(0,150)});
+}
+document.addEventListener('touchstart',hold,{passive:true});
+document.addEventListener('touchmove',drag,{passive:false});
+document.addEventListener('touchend',drop);document.addEventListener('touchcancel',drop);
+document.addEventListener('click',function(e){if(Date.now()-SW<350){SW=0;e.preventDefault();e.stopPropagation()}},true); // 밀고 난 손가락 아래의 단추가 눌리지 않게
 function near(ym,k){var a=ym.split('-'),n=+a[0]*12+(+a[1])-1+k;return Math.floor(n/12)+'-'+('0'+(n%12+1)).slice(-2)}
 function move(k){return function(){
   S.ym=near(S.ym,k);S.day='';show();

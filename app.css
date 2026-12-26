@@ -2,6 +2,7 @@
 @media (prefers-color-scheme:dark){:root{--bg:#0A1220;--card:#141F32;--ink:#EAF0F9;--sub:#9BABC2;--line:#25344D;--soft:#1F2C43;--main:#7DB4FF;--onMain:#08182E;--hero:#12407F;--sky:#3D6CA8;--orange:#F0A35A;--warnBg:#3A2A14;--warnInk:#FFD19A;--red:#FF8E80;--sat:#8DB4FF;--edge:#5B77A0;--drop:rgba(0,0,0,.35);--h1:#1A2A44;--h2:#1F3A5F;--h3:#264B79;--h4:#2F5E96}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%}
+html{overflow-x:hidden;touch-action:pan-y pinch-zoom}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,sans-serif;-webkit-text-size-adjust:100%;word-break:keep-all;overflow-wrap:break-word}
 button,input,select{font:inherit;color:inherit}
 button{touch-action:manipulation;-webkit-user-select:none;user-select:none;border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
