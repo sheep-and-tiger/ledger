@@ -326,38 +326,11 @@ function payOf(x){
 }
 
 /* 홈: 찾기, 이번 주기, 달력, 자산, 종류별 지출. 언제나 이번 달을 보여 줌 */
-/* 첫 화면의 작은 그림: 래서판다 한 쌍. 새로 그린 것이고, 야구복에는 글자와 표시가 없음. 예산 안이면 응원, 넘으면 다독임, 예산이 없으면 인사 */
-function pals(m){
-  var B='#1F66C9',D='#3B2219',W='#FFFFFF',R='#C8622F',K='#4A2A1E',C='#FFF3E4',out=[],e=function(t,a){var n=document.createElementNS('http://www.w3.org/2000/svg',t);Object.keys(a).forEach(function(k){n.setAttribute(k,a[k])});out.push(n)};
-  var line=function(d,c,w){e('path',{d:d,fill:'none',stroke:c||D,'stroke-width':w||1.6,'stroke-linecap':'round','stroke-linejoin':'round'})},dot=function(x,y,r,c,s){e('circle',{cx:x,cy:y,r:r,fill:c,stroke:s||'none','stroke-width':1.4})},egg=function(x,y,a,b,c){e('ellipse',{cx:x,cy:y,rx:a,ry:b,fill:c})};
-  var up=m==='cheer',pat=m==='pat';
-  [36,86].forEach(function(x,i){
-    var o=i?1:-1,X=function(n){return x+o*n};
-    // 줄무늬 꼬리
-    line('M'+X(12)+' 72Q'+X(29)+' 72 '+X(27)+' 54',D,11.4);line('M'+X(12)+' 72Q'+X(29)+' 72 '+X(27)+' 54',R,8.8);line('M'+(X(27)-4)+' 63h8M'+(X(27)-4)+' 56h8','#F0B98A',2.6);
-    var arm=function(s,hi){var a=x+s*11,h=hi?[a+s*7,40]:[a+s*3,67];line('M'+a+' 57L'+h[0]+' '+h[1],D,8);line('M'+a+' 57L'+h[0]+' '+h[1],B,5.6);dot(h[0],h[1],3.4,K,D)};
-    arm(-o,up);arm(o,up||m==='hi');
-    e('path',{d:'M'+(x-12)+' 77V58q0-7 7-7h10q7 0 7 7v19z',fill:W,stroke:D,'stroke-width':1.5});line('M'+x+' 53v24',B,1.7);line('M'+(x-5)+' 51.500l5 4.500 5-4.500',B,1.7);
-    // 귀, 얼굴
-    [-1,1].forEach(function(s){e('path',{d:'M'+(x+s*6)+' 19Q'+(x+s*13)+' 6 '+(x+s*18)+' 11Q'+(x+s*21)+' 19 '+(x+s*16)+' 27z',fill:W,stroke:D,'stroke-width':1.5,'stroke-linejoin':'round'});e('path',{d:'M'+(x+s*10)+' 20Q'+(x+s*14)+' 12 '+(x+s*16.4)+' 14.500Q'+(x+s*17.6)+' 19 '+(x+s*14.6)+' 23z',fill:K})});
-    e('ellipse',{cx:x,cy:34,rx:19,ry:16.4,fill:R,stroke:D,'stroke-width':1.5});
-    [-1,1].forEach(function(s){egg(x+s*13,38,4.6,5.4,C);egg(x+s*7,26.500,3,2,C);line('M'+(x+s*8.6)+' 38l'+(s*1.6)+' 7','#8E3F1D',2.4)});
-    egg(x,41,7.6,6,C);
-    // 모자
-    e('path',{d:'M'+(x-11)+' 21q1-12 11-12t11 12z',fill:i?W:B,stroke:D,'stroke-width':1.5,'stroke-linejoin':'round'});e('path',{d:'M'+(x-12)+' 20.500h24q3 0 3 2.800h-30z',fill:B,stroke:D,'stroke-width':1.5,'stroke-linejoin':'round'});dot(x,9,1.7,i?B:W,D);
-    [-1,1].forEach(function(s){var a=x+s*7.4;if(up)line('M'+(a-2.6)+' 34q2.600-3.400 5.200 0',D,2);else if(pat)line('M'+(a-2.6)+' 32.500q2.600 2.800 5.200 0',D,2);else{dot(a,33,2.3,D);dot(a+.8,32.2,.8,W)}});
-    egg(x,38,2.3,1.6,D);
-    if(up)e('path',{d:'M'+(x-3.2)+' 41h6.400q-.4 4.200-3.200 4.200t-3.200-4.200z',fill:'#D9534B',stroke:D,'stroke-width':1.1});else line('M'+(x-3)+' 41.500q1.500 1.800 3 0q1.500 1.800 3 0',D,1.3);
-  });
-  if(pat)e('path',{d:'M61 24c-3-5-9-1.500-6.300 3q1.800 2.700 6.300 6q4.500-3.300 6.300-6c2.700-4.500-3.300-8-6.300-3z',fill:'#E0665C'});
-  var v=document.createElementNS('http://www.w3.org/2000/svg','svg');v.setAttribute('viewBox','0 0 122 77');v.setAttribute('width',101);v.setAttribute('height',64);v.setAttribute('role','img');v.setAttribute('class','pals');v.setAttribute('aria-label',{cheer:'래서판다 둘이 응원해요',pat:'래서판다 둘이 다독여요',hi:'래서판다 둘이 인사해요'}[m]);
-  out.forEach(function(n){v.appendChild(n)});return v;
-}
 /* 첫 화면: 카드마다 숫자 하나와 막대. 누르면 그 자리에서 펼쳐짐. 순서를 바꾸거나 빼려면 아래 두 줄만 고치면 됨 */
 var BIG=['spend','keep','asset'],MORE=['leak','cal','cards','side','tax'];
 function home(){
-  var n=todo(),c=cycle(),all=sum(c.tx),B=(S.d.budget||{}).amount||0,near7=(S.d.cards||[]).filter(function(x){return x.goal>x.sum&&dt(x.b)-dt(S.d.today)<=7});
-  return [h('div',{'class':'top'},h('h1',{'class':'mon'},(+S.d.today.slice(5,7))+'월'),h('div',{'class':'pw'},c.ready&&pals(!B?'hi':all>B?'pat':pace(c,all,B)?'hi':'cheer')),h('button',{'class':'ic','aria-label':'내역 보기와 찾기',on:open('list')},icon('find',24)),h('button',{'class':'ic','aria-label':'설정',on:settings},icon('gear',24))),
+  var n=todo(),c=cycle(),near7=(S.d.cards||[]).filter(function(x){return x.goal>x.sum&&dt(x.b)-dt(S.d.today)<=7});
+  return [h('div',{'class':'top'},h('h1',{'class':'mon'},(+S.d.today.slice(5,7))+'월'),h('button',{'class':'ic','aria-label':'내역 보기와 찾기',on:open('list')},icon('find',24)),h('button',{'class':'ic','aria-label':'설정',on:settings},icon('gear',24))),
     !WEB&&/^https:/.test(PAGE)&&apiId(API)&&h('button',{'class':'need',style:'background:var(--soft);color:var(--ink)',on:moveApp},h('span',{},'맨 위 안내가 없는 새 앱으로 옮기기'),icon('right',20)),
     n>0&&h('button',{'class':'need',on:open('check')},h('span',{},'확인할 것이 '+n+'건 있어요'),icon('right',20)),
     near7.length>0&&h('button',{'class':'need',on:function(){S.on.cards=1;draw();$('f-cards').scrollIntoView()}},h('span',{'class':'num'},'카드 실적이 아직 모자라요',h('em',{},near7.map(function(x){return nm(x.who)+' '+manw(x.goal-x.sum)}).join(', ')+' 더 · '+leftDays(near7[0]))),icon('down',20)),
