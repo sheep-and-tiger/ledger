@@ -442,24 +442,20 @@ function shrink(g,ok,bad){
 function sel(id,l,v,f){return h('select',{'class':'in',id:id},l.map(function(o){return h('option',{value:o,selected:o===v},f?f(o):o)}))}
 function assetEdit(x){
   var n=h('input',{'class':'in',id:'an',value:x?x.name:'',placeholder:'생활비 통장'}),a=h('input',{'class':'in',id:'aa',inputmode:'numeric',value:x?String(x.amount):''}),
-      k=sel('ak',S.d.kinds,x&&x.kind),w=sel('aw',S.d.people.concat('함께'),x?x.who:S.d.me,nm),er=h('div',{'class':'err',role:'alert'}),cap=h('div',{}),was=x;
-  /* 캡처에서 읽은 통장으로 칸을 채움. 이미 있는 통장이면 그 줄의 금액만 고침 */
-  function fill(y){
-    x=was;
-    var o=!x&&y.row&&S.d.assets.filter(function(z){return z.row===y.row&&z.key===y.key})[0];
-    if(o)x=o;
-    if(!x)n.value=y.name;else if(o){n.value=o.name;k.value=o.kind;w.value=o.who}
-    a.value=String(y.amount);er.textContent='';
-    put(cap,h('p',{'class':'sub'},(o?'이미 있는 자산이라 금액만 고쳐요. ':'')+'이름과 금액이 맞는지 보고 저장을 눌러 주세요.'));
-  }
+      k=sel('ak',S.d.kinds,x&&x.kind),w=sel('aw',S.d.people.concat('함께'),x?x.who:S.d.me,nm),er=h('div',{'class':'err',role:'alert'}),cap=h('div',{});
+  /* 고치는 자산의 금액을 캡처에서 읽음 */
+  function fill(y){a.value=String(y.amount);er.textContent='';put(cap,h('p',{'class':'sub'},'금액이 맞는지 보고 저장을 눌러 주세요.'))}
   function got(r){
-    if(r.list.length===1){fill(r.list[0]);return}
+    var hit=r.list.filter(function(y){return y.row===x.row||norm(y.name)===norm(x.name)});
+    if(hit.length===1||r.list.length===1){fill(hit[0]||r.list[0]);return}
     put(cap,[h('p',{'class':'sub'},'어느 것을 적을까요?'),h('div',{'class':'chips'},r.list.map(function(y){return h('button',{on:function(){fill(y)}},(y.name||'이름 없음')+' '+amt(y.amount))}))]);
   }
-  var f=S.d.ocr&&h('input',{type:'file',accept:'image/*',id:'cap',style:'position:absolute;opacity:0;width:1px;height:1px'});
-  if(f)put(cap,h('p',{'class':'sub'},'은행 앱의 잔액 화면을 올리면 글자만 읽고 그림은 바로 지워요.'));
+  var f=S.d.ocr&&h('input',{type:'file',accept:'image/*',multiple:!x,id:'cap',style:'position:absolute;opacity:0;width:1px;height:1px'});
+  if(f)put(cap,h('p',{'class':'sub'},'은행 앱의 잔액 화면을 '+(x?'':'여러 장 골라 한 번에 ')+'올릴 수 있어요. 글자만 읽고 그림은 바로 지워요.'));
   if(f)f.addEventListener('change',function(){
-    var g=f.files&&f.files[0];if(!g)return;f.value='';
+    var g=[].slice.call(f.files||[]);f.value='';if(!g.length)return;
+    if(!x){capture(g);return}
+    g=g[0];
     put(cap,h('p',{'class':'sub',role:'status'},'캡처를 읽는 중이에요. 몇 초 걸려요.'));
     var bad=function(m){put(cap,h('p',{'class':'err',role:'alert'},m))};
     shrink(g,function(img){call('ocr',{img:img},got,bad)},function(){bad('그림을 열지 못했어요. 다른 캡처를 골라 주세요.')});
@@ -470,6 +466,91 @@ function assetEdit(x){
       var y={name:n.value.trim(),kind:k.value,who:w.value,amount:v};
       save('asset',Object.assign({},y,x?same(x):{}),function(d){if(x)Object.assign(here(d.assets,x),y,{date:d.today,at:'',wait:true});else d.assets.push(Object.assign({row:0,key:'',date:d.today,wait:true},y))},function(){toast('저장했어요.')});
     }},'저장'),x&&h('button',{'class':'btn btn2',style:'margin-top:8px',on:function(){save('assetDel',same(x),function(d){d.assets=without(d.assets,x)},function(){toast('지웠어요.')})}},'지우기')]);
+}
+
+/* 캡처 여러 장으로 자산 채우기: 차례로 읽어 한 화면에 모두 보이고, 한 번에 저장함 */
+function norm(t){return String(t).toUpperCase().replace(/[\s()\[\]_\-.,*·…]/g,'')}
+function core(b){return String(b||'').replace(/[A-Za-z]/g,'')||String(b||'')}
+function capture(files){
+  var raw=[],fails=[],n=files.length,box=h('div',{});
+  sheet('캡처로 자산 채우기',box);
+  (function next(i){
+    if(!document.contains(box))return;  // 읽는 사이에 창을 닫음
+    if(i===n){review(box,raw,fails,n);return}
+    put(box,[h('p',{'class':'sub',role:'status'},n>1?n+'장 중 '+(i+1)+'장 읽는 중이에요.':'캡처를 읽는 중이에요.'),h('div',{'class':'bar',style:'margin:12px 0'},h('i',{style:'width:'+(i/n*100)+'%'})),h('p',{'class':'sub'},'한 장에 몇 초 걸려요. 창을 닫지 말고 기다려 주세요.')]);
+    var bad=function(m){fails.push({i:i+1,m:m});next(i+1)};
+    shrink(files[i],function(img){call('ocr',{img:img},function(r){r.list.forEach(function(y){raw.push(y)});next(i+1)},bad)},function(){bad('그림을 열지 못했어요.')});
+  })(0);
+}
+function review(box,raw,fails,n){
+  var rows=[],er=h('div',{'class':'err',role:'alert'}),list=h('div',{}),whose=h('div',{}),btn=h('button',{'class':'btn',id:'saveall',on:saveAll});
+  // 여러 장에 나온 같은 통장은 한 줄로. 금액이 다르면 고르게 함
+  var id=function(y){return y.bank+'|'+norm(y.name).replace(norm(y.bank),'').replace(core(y.bank),'').replace(/^(은행|뱅크)/,'')};
+  raw.forEach(function(y){
+    var o=y.name&&rows.filter(function(z){return z.name&&id(z)===id(y)})[0];
+    if(!o){rows.push({name:y.name,read:y.name,bank:y.bank,amount:y.amount,opts:[y.amount],row:y.row,key:y.key,who:S.d.me,on:true,open:!y.name});return}
+    if(!o.row&&y.row){o.row=y.row;o.key=y.key}
+    if(o.opts.indexOf(y.amount)<0){o.opts.push(y.amount);o.amount=''}
+  });
+  rows.forEach(aim);
+  /* 적을 곳: 이름이 같은 자산, 없으면 그 은행의 통장이 하나뿐일 때 그 자산, 아니면 새 자산 */
+  function aim(y){
+    var mine=S.d.assets.filter(function(a){return a.who===y.who}),same=mine.filter(function(a){return norm(a.name)===norm(y.name)});
+    var alone=!y.split&&rows.filter(function(z){return z.bank===y.bank}).length===1;
+    var sug=y.who===S.d.me&&y.row?S.d.assets.filter(function(a){return a.row===y.row&&a.key===y.key}):[];
+    y.to=same.length===1?same[0]:alone&&sug.length===1?sug[0]:null;
+    var near=y.to||!y.bank?[]:mine.filter(function(a){return a.name.indexOf(core(y.bank))>=0&&a.kind===S.d.kinds[0]});
+    y.hint=near.length?near[0].name:'';
+    y.kind=y.to?y.to.kind:y.kind||(/적금|청약/.test(y.name)&&S.d.kinds.filter(function(k){return k.indexOf('적금')>=0})[0])||S.d.kinds[0];
+  }
+  function field(tag,y,k,a,f){var e=h(tag,Object.assign({'class':'in'},a));e.addEventListener('input',function(){y[k]=f?f(e.value):e.value;er.textContent=''});return e}
+  function pickOf(l,v,label,f){var e=sel('',l.map(function(o){return o[0]}),v,function(o){return l.filter(function(z){return z[0]===o})[0][1]});e.removeAttribute('id');e.setAttribute('aria-label',label);e.addEventListener('change',function(){f(e.value);er.textContent='';paint()});return e}
+  function line(y){
+    var spots=[['new','새로 추가']].concat(S.d.assets.filter(function(a){return a.who===y.who||a===y.to}).map(function(a){return [String(a.row),a.name+' 고치기']}));
+    var choose=y.on&&y.opts.length>1&&!y.amount,open=y.on&&y.open;
+    return h('div',{'class':'got'+(y.on?'':' off')},h('div',{'class':'h'},
+        h('button',{'class':'m','aria-expanded':open?'true':'false',on:function(){if(y.on){y.open=!y.open;paint()}}},h('b',{},y.to?y.to.name:y.name||'이름 없는 통장'),
+          y.on&&h('span',{'class':'tag'},h('span',{'class':y.to?'':'new'},y.to?'금액 고침':'새로 추가'),y.to?' · 지금 '+amt(y.to.amount):' · '+nm(y.who)+' · '+y.kind)),
+        !choose&&!open&&h('b',{'class':'num r'},y.amount===''?'':amt(y.amount)),h('button',{'class':'link',on:function(){y.on=!y.on;er.textContent='';paint()}},y.on?'빼기':'넣기')),
+      choose&&h('p',{'class':'sub'},'사진마다 금액이 달라요. 맞는 금액을 골라 주세요.'),
+      choose&&h('div',{'class':'chips',style:'margin-bottom:6px'},y.opts.map(function(a){return h('button',{on:function(){y.amount=a;er.textContent='';paint()}},amt(a))}).concat(h('button',{on:function(){part(y)}},'서로 다른 통장이에요'))),
+      y.on&&y.hint&&h('p',{'class':'sub',style:'color:var(--warnInk)'},'이미 적힌 자산이 있어요: '+y.hint+'. 같은 통장이면 눌러서 골라 주세요.'),
+      y.on&&y.to&&y.read&&norm(y.to.name)!==norm(y.read)&&h('p',{'class':'sub'},'캡처의 이름: '+y.read),
+      open&&!choose&&field('input',y,'amount',{inputmode:'numeric',value:y.amount===''?'':won(y.amount),'aria-label':'금액'},function(v){v=v.replace(/[^\d]/g,'');return v===''?'':Number(v)}),
+      open&&!y.to&&field('input',y,'name',{value:y.name,'aria-label':'이름',placeholder:'통장 이름'}),
+      open&&spots.length>1&&pickOf(spots,y.to?String(y.to.row):'new','적을 곳',function(v){y.to=v==='new'?null:S.d.assets.filter(function(a){return String(a.row)===v})[0];y.hint='';if(y.to)y.kind=y.to.kind}),
+      open&&h('div',{'class':'two'},pickOf(S.d.people.concat('함께').map(function(p){return [p,nm(p)]}),y.who,'누구',function(v){y.who=v;aim(y)}),!y.to&&pickOf(S.d.kinds.map(function(k){return [k,k]}),y.kind,'종류',function(v){y.kind=v})));
+  }
+  function part(y){  // 이름이 같은 다른 통장
+    var at=rows.indexOf(y),l=y.opts.map(function(a,i){return Object.assign({},y,{name:y.read+(i?' '+(i+1):''),read:y.read,amount:a,opts:[a],split:true})});
+    [].splice.apply(rows,[at,1].concat(l));l.forEach(aim);paint();
+  }
+  function paint(){
+    var on=rows.filter(function(y){return y.on}).length;
+    // 모두 한 사람의 통장이면 한 번에 바꿈
+    put(whose,rows.length>1&&h('div',{'class':'seg',role:'group','aria-label':'모두 누구의 통장인지'},S.d.people.concat('함께').map(function(p){var all=rows.every(function(y){return !y.on||y.who===p});return h('button',{'class':all?'on':'','aria-pressed':all?'true':'false',on:function(){rows.forEach(function(y){y.who=p;aim(y)});er.textContent='';paint()}},nm(p))})));
+    put(list,rows.map(line));btn.textContent=on?(on>1?on+'개 ':'')+'모두 저장':'저장할 것이 없어요';btn.disabled=!on;
+  }
+  function saveAll(){
+    var l=rows.filter(function(y){return y.on}),stop=function(m){er.textContent=m};
+    for(var i=0;i<l.length;i++){
+      var y=l[i],nme=y.to?y.to.name:y.name.trim();
+      if(y.amount==='')return stop('금액을 '+(y.opts.length>1?'골라':'적어')+' 주세요: '+(nme||(i+1)+'번째 통장'));
+      if(!nme)return stop('이름이 빈 통장이 있어요. 이름을 적거나 빼 주세요.');
+      if(l.some(function(z,j){return j<i&&(y.to?z.to===y.to:!z.to&&z.who===y.who&&norm(z.name)===norm(y.name))}))return stop('두 줄에 같은 통장이 있어요: '+nme+'. 하나를 빼거나 이름을 바꿔 주세요.');
+      if(!y.to&&S.d.assets.some(function(a){return a.who===y.who&&norm(a.name)===norm(y.name)}))return stop('이미 있는 자산이에요: '+nme+'. 적을 곳에서 고르거나 이름을 바꿔 주세요.');
+    }
+    var left=l.length,lost=[],end=function(){if(--left)return;toast(lost.length?'저장하지 못한 통장이 있어요: '+lost.join(', ')+'. 자산에서 고쳐 주세요.':l.length+'개를 저장했어요.')};
+    l.forEach(function(y){
+      var x=y.to,v={name:x?x.name:y.name.trim(),kind:x?x.kind:y.kind,who:x?x.who:y.who,amount:y.amount};
+      save('asset',Object.assign({},v,x?same(x):{}),function(d){if(x)Object.assign(here(d.assets,x),v,{date:d.today,at:'',wait:true});else d.assets.push(Object.assign({row:0,key:'',date:d.today,wait:true},v))},end,function(){lost.push(v.name);end()});
+    });
+    if(l.length>1)toast('저장하는 중이에요. 잠시 앱을 닫지 마세요.');
+  }
+  paint();
+  put(box,[h('p',{'class':'sub'},rows.length?'맞는지 보고 저장해 주세요. 줄을 누르면 고칠 수 있어요.':'읽은 통장이 없어요.'),
+    fails.length>0&&h('p',{'class':'sub',style:'color:var(--warnInk)'},n>1?fails.map(function(f){return f.i+'번째 사진: '+f.m.replace(/\. .*$/,'.')}).join(' '):fails[0].m),whose,list,er,rows.length>0&&btn,
+    h('button',{'class':'btn btn2',style:'margin-top:8px',on:function(){assetEdit(null)}},'다시 고르기')]);
 }
 
 /* 설정 */

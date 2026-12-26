@@ -78,6 +78,19 @@ label{display:block;font-size:14px;font-weight:600;color:var(--sub);margin:4px 0
 .btn{display:block;width:100%;height:54px;border-radius:14px;background:var(--green);color:var(--onGreen);font-weight:700;font-size:17px;text-align:center}
 .btn:disabled{opacity:.5}
 .file{display:flex;align-items:center;justify-content:center;margin:0}
+.got{border-top:1px solid var(--line);padding:6px 0}
+.got .h{display:flex;align-items:center;min-height:56px}
+.got .m{flex:1;min-width:0;padding:6px 8px 6px 0}
+.got .m b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.got .r{flex:none;font-weight:600}
+.got .link{flex:none;margin-left:6px;padding:0 0 0 8px}
+.got .new{color:var(--green);font-weight:600}
+.got.off b{color:var(--sub);font-weight:500;text-decoration:line-through}
+.got .in{height:48px;margin-bottom:8px}
+.got .sub{margin:0 0 8px}
+.two{display:flex}
+.two .in{flex:1;min-width:0;width:0}
+.two .in+.in{margin-left:8px}
 .btn2{background:var(--soft);color:var(--ink)}
 .pair{display:flex;margin-top:12px}
 .pair .btn{height:48px;font-size:16px;flex:1}
