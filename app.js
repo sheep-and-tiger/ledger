@@ -976,7 +976,7 @@ function assetEdit(x){
     h('button',{'class':'btn',on:function(){
       var v=Number(a.value.replace(/[^\d]/g,''));if(!n.value.trim()||a.value===''){er.textContent='이름과 금액을 적어 주세요.';return}
       var y={name:n.value.trim(),kind:k.value,who:w.value,amount:v};
-      save('asset',Object.assign({},y,x?same(x):{}),function(d){if(x)Object.assign(here(d.assets,x),y,{date:d.today,at:'',wait:true});else d.assets.push(Object.assign({row:0,key:'',date:d.today,wait:true},y))},function(){toast('저장했어요.')});
+      save('asset',Object.assign({},y,x?same(x):{}),function(d){if(x)Object.assign(here(d.assets,x),y,{date:d.today,at:'',wait:true});else d.assets.push(Object.assign({row:0,key:'',date:d.today,wait:true},y))},function(r){toast(r.kept?'저장했어요. 시세로 저절로 바뀌는 금액은 그대로 두었어요.':'저장했어요.')});
     }},'저장'),x&&h('button',{'class':'btn btn2',style:'margin-top:8px',on:function(){save('assetDel',same(x),function(d){d.assets=without(d.assets,x)},function(){toast('지웠어요.')})}},'지우기')]);
 }
 
@@ -1061,7 +1061,7 @@ function review(box,raw,fails,n){
       if(l.some(function(z,j){return j<i&&(y.to?z.to===y.to:!z.to&&z.who===y.who&&norm(z.name)===norm(y.name))}))return stop('두 줄에 같은 통장이 있어요: '+nme+'. 하나를 빼거나 이름을 바꿔 주세요.');
       if(!y.to&&S.d.assets.some(function(a){return a.who===y.who&&norm(a.name)===norm(y.name)}))return stop('이미 있는 자산이에요: '+nme+'. 적을 곳에서 고르거나 이름을 바꿔 주세요.');
     }
-    var left=l.length,lost=[],end=function(){if(--left)return;toast(lost.length?'저장하지 못한 통장이 있어요: '+lost.join(', ')+'. 자산에서 고쳐 주세요.':l.length+'개를 저장했어요.')};
+    var left=l.length,lost=[],kept='',end=function(r){if(r&&r.kept)kept=' 시세로 저절로 바뀌는 금액은 그대로 두었어요.';if(--left)return;toast(lost.length?'저장하지 못한 통장이 있어요: '+lost.join(', ')+'. 자산에서 고쳐 주세요.':l.length+'개를 저장했어요.'+kept)};
     l.forEach(function(y){
       var x=y.to,v={name:x?x.name:y.name.trim(),kind:x?x.kind:y.kind,who:x?x.who:y.who,amount:y.amount};
       save('asset',Object.assign({},v,x?same(x):{}),function(d){if(x)Object.assign(here(d.assets,x),v,{date:d.today,at:'',wait:true});else d.assets.push(Object.assign({row:0,key:'',date:d.today,wait:true},v))},end,function(){lost.push(v.name);end()});
