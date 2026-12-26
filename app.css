@@ -330,6 +330,9 @@ button.p0.on,button.p1.on,.btn.p0,.btn.p1{background:var(--pc)!important;color:v
 .cr .pace{height:14px;border-radius:7px;margin:9px 0 7px}.cr .pace i{height:14px;border-radius:7px}
 .note{padding:0 4px;margin:-4px 0 16px;font-size:13px}
 .tb>*{display:flex;width:100%;padding:9px 0;border-top:1px solid var(--line);font-size:15px;font-weight:600}
+.tb.six>*{font-size:14px;letter-spacing:-.02em}.tb.six>.th{font-size:12px}
+.apt{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.apt .sub+.lk{border-top:0}
+#who .pr em{white-space:normal;word-break:keep-all}
 .tb>.th{border-top:0;padding-top:0;color:var(--sub);font-size:13px;font-weight:400}
 .tb span{flex:1;text-align:right}
 .tb span:first-child{text-align:left;color:var(--sub);font-weight:500}
