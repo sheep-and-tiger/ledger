@@ -102,14 +102,39 @@ function setApi(id){API='https://script.google.com/macros/s/'+id+'/exec'}
 /* 주소는 # 뒤에만 둠. # 뒤는 인터넷으로 보내지지 않고, 홈 화면 아이콘에는 그대로 남아 다시 묻지 않아도 됨 */
 function bootWeb(){
   if(window.top!==window.self)return;  // 다른 사이트 안에 끼워 넣으면 열지 않음
+  newer();
   var t='',id='',m=/[#&]a=([\w-]{20,200})(?:&|$)/.exec(location.hash);
   try{t=localStorage.getItem('ledger')||'';id=localStorage.getItem('ledger-api')||''}catch(e){}
   if(!/^[\w-]{20,}$/.test(t)||!/^[\w-]{20,200}$/.test(id))t='';
   if(!t&&m)id=m[1];
   if(!/^[\w-]{20,200}$/.test(id)){address('');return}
   setApi(id);
-  if(t){put('main',h('div',{'class':'empty'},'가계부를 여는 중이에요'));S.token=t;recall();load();return}
+  if(t){
+    var p='';try{p=sessionStorage.getItem('ledger-top')||'';sessionStorage.removeItem('ledger-top')}catch(e){}
+    if(MENU.some(function(m){return m[0]===p})){S.top=p;at(p)}  // 새로 불러온 뒤에도 보던 메뉴
+    put('main',h('div',{'class':'empty'},'가계부를 여는 중이에요'));S.token=t;recall();load();return;
+  }
   if(inSafari())install();else knock();
+}
+/* 새 화면이 올라왔는지 열 때마다 보고, 있으면 한 번만 새로 불러옴. 적거나 저장하는 중이면 기다리고, 인터넷이 없으면 그대로 둠 */
+var NEW={t:0,b:0,on:0};
+function ids(t){return (t.match(/app\.(?:js|css)\?[0-9a-f]{8}/g)||[]).sort().join(' ')}
+function busy(){return !!(S.ops.length||S.sending||G||AN||$('over').firstChild||[].some.call(document.querySelectorAll('input,textarea'),function(i){return i===document.activeElement||i.type!=='file'&&i.value}))}
+function newer(){
+  if(!WEB||document.hidden||NEW.b||NEW.on||Date.now()-NEW.t<5000)return;
+  NEW.t=Date.now();NEW.b=1;
+  fetch(location.pathname+location.search,{cache:'reload',credentials:'omit'}).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){
+    NEW.b=0;var id=ids(t),me=ids([].map.call(document.querySelectorAll('link[rel=stylesheet],script[src]'),function(e){return e.getAttribute('href')||e.getAttribute('src')}).join(' '));
+    if(id===me||id.split(' ').length!==2||me.split(' ').length!==2)return;
+    try{if(sessionStorage.getItem('ledger-new')===id)return}catch(e){return}  // 이미 해 본 것이면 되풀이하지 않음
+    NEW.on=1;swap(id,Date.now()+20000);
+  }).catch(function(){NEW.b=0});
+}
+function swap(id,till){
+  if(document.hidden||Date.now()>till){NEW.on=0;return}   // 다음에 열 때 다시 봄
+  if(busy()){setTimeout(function(){swap(id,till)},700);return}
+  try{sessionStorage.setItem('ledger-new',id);sessionStorage.setItem('ledger-top',S.d?S.top:'')}catch(e){NEW.on=0;return}
+  location.reload();
 }
 function inSafari(){return 'standalone' in navigator&&!navigator.standalone||/KAKAOTALK/i.test(navigator.userAgent)}
 /* 주소가 맞는지 보고 암호를 물음 */
@@ -288,11 +313,14 @@ function drag(e){
   G.e=e;
   if(e.touches.length>1){G.v=G.dx=0;drop(e);return}
   var t=e.touches[0],dx=t.clientX-G.x,dy=Math.abs(t.clientY-G.y),ax=Math.abs(dx);
+  G.dy=dy;
   if(!G.on){
-    if(dy>10&&dy*1.8>ax){G=null;return}   // 위아래로 보는 중
-    if(ax<12||ax<dy*1.8)return;
-    if(e.cancelable===false){G=null;return}
-    G.on=1;G.x+=dx>0?12:-12;dx=t.clientX-G.x;
+    if(ax<10||ax<dy*1.3){
+      if(dy>=10)G=null;   // 위아래로 보는 중
+      else if(ax>=3&&ax>dy*1.5&&e.cancelable!==false)e.preventDefault(); // 아이폰은 첫 움직임에서 막지 않으면 위아래 움직임으로 정해 버림
+      return;
+    }
+    G.on=1;G.x+=dx>0?10:-10;dx=t.clientX-G.x;
   }
   if(e.cancelable!==false)e.preventDefault();
   var d=e.timeStamp-G.lt;if(d>0){G.v=.6*(t.clientX-G.lx)/d+.4*G.v;G.lx=t.clientX;G.lt=e.timeStamp}
@@ -303,7 +331,7 @@ function drop(e){
   var g=G,o=e.target;o.removeEventListener('touchmove',drag,{passive:false});o.removeEventListener('touchend',drop);o.removeEventListener('touchcancel',drop);
   if(!g)return;G=null;if(!g.on)return;
   SW=Date.now();
-  var k=g.dx<0?1:-1,to=side(k),v=e.timeStamp-g.lt>90?0:-g.v*k,ok=e.type==='touchend'&&to!==null&&!$('over').firstChild&&(Math.abs(g.dx)>g.w*.25&&v>-.2||Math.abs(g.dx)>30&&v>.4);
+  var k=g.dx<0?1:-1,to=side(k),v=e.timeStamp-g.lt>90?0:-g.v*k,ok=e.type==='touchend'&&to!==null&&Math.abs(g.dx)+10>g.dy&&!$('over').firstChild&&(Math.abs(g.dx)>g.w*.2-10&&v>-.2||Math.abs(g.dx)>25&&v>.3);
   if(!ok){if(!calm())shift(0,160);return}
   if(calm()){go(to)();return}
   shift(-k*g.w,110,function(){go(to)();$('main').style.transform='translate3d('+k*g.w*.4+'px,0,0)';$('main').getBoundingClientRect();shift(0,150)});
@@ -1073,9 +1101,9 @@ function close(){put('over',null)}
 
 /* 앱으로 돌아오거나 켜 둔 동안 새 알림을 저절로 불러옴. 무언가 적거나 고르는 중에는 하지 않음 */
 function fresh(ms){if(!document.hidden&&S.d&&S.token&&!S.busy&&!S.ops.length&&Date.now()-S.last>ms&&!$('over').firstChild)load()}
-document.addEventListener('visibilitychange',function(){fresh(3000)});
+document.addEventListener('visibilitychange',function(){fresh(3000);newer()});
 window.addEventListener('focus',function(){fresh(3000)});
-window.addEventListener('pageshow',function(){fresh(3000)});
+window.addEventListener('pageshow',function(){fresh(3000);newer()});
 setInterval(function(){fresh(60000)},20000);
 boot();
 })();
