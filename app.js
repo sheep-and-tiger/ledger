@@ -42,10 +42,10 @@ function icon(n,s){
 }
 /* 이름 옆에 그림을 붙임. 화면에만 쓰고, 서버에 보내거나 견주는 값은 늘 이름 그대로 */
 function nm(n,k){var m=(k||(S.d||{}).marks||{})[n];return m?n+' '+m:n}
-/* 설정에 적힌 차례로 두 번째 사람인지. 그 사람의 이름과 금액은 분홍으로 보임 */
-function second(n){return !!S.d&&S.d.people.indexOf(n)===1}
-function p1(n,c){return (c||'')+(second(n)?(c?' ':'')+'p1':'')}
-function wh(n,t){t=nm(n)+(t||'');return second(n)?h('span',{'class':'p1'},t):document.createTextNode(t)}
+/* 사람마다의 색: 설정에 적힌 차례로 첫 사람은 p0(파랑), 둘째 사람은 pc(분홍). '함께'와 모르는 이름은 색 없음 */
+function slot(n){return S.d?S.d.people.slice(0,2).indexOf(n):-1}
+function pc(n,c){var i=slot(n);return (c||'')+(i<0?'':(c?' ':'')+'p'+i)}
+function wh(n,t){t=nm(n)+(t||'');return slot(n)<0?document.createTextNode(t):h('span',{'class':pc(n)},t)}
 /* 글과 요소를 사이에 글을 넣어 이음. 빈 것은 건너뜀 */
 function join(l,by){var o=[];l.filter(Boolean).forEach(function(x){if(o.length)o.push(document.createTextNode(by||' · '));o.push(typeof x==='object'?x:document.createTextNode(x))});return o}
 function wn(n){return (Math.round(n)<0?'-':'')+won(Math.abs(n))}
@@ -200,7 +200,7 @@ function login(msg,first){
 }
 function pick(r,pass){
   put('main',h('div',{'class':'login'},h('h1',{},'누구의 휴대폰이에요?'),h('p',{'class':'sub'},'이 휴대폰에서 적는 송금과 현금에 이름이 붙어요.'),
-    r.people.map(function(n,i){return h('button',{'class':'btn'+(i===1?' p1':''),style:'margin-top:12px',on:function(){
+    r.people.map(function(n,i){return h('button',{'class':'btn'+(i<2?' p'+i:''),style:'margin-top:12px',on:function(){
       call('login',{pass:pass,who:n},function(x){remember(x.token);load(function(){if(!WEB)welcome()})});
     }},nm(n,r.marks||{}))})));
 }
@@ -358,7 +358,7 @@ function head(title){
   return h('div',{'class':'top'},h('button',{'class':'ic',style:'margin-left:-12px','aria-label':'뒤로 가기',on:back},icon('left',24)),title?h('h1',{},title):h('div',{'class':'month',style:'margin-left:auto;margin-right:auto;padding-right:32px'},h('button',{'class':'ic','aria-label':'이전 달',on:move(-1)},icon('left',20)),
       h('b',{},(a[0]===S.d.today.slice(0,4)?'':a[0]+'년 ')+(+a[1])+'월'),h('button',{'class':'ic','aria-label':'다음 달',disabled:S.d.ym>=S.d.today.slice(0,7),on:move(1)},icon('right',20))));
 }
-function seg(){return h('div',{'class':'seg',role:'group','aria-label':'누구의 지출'},[''].concat(S.d.people).map(function(n){return h('button',{'class':p1(n,S.who===n?'on':''),'aria-pressed':S.who===n?'true':'false',on:function(){S.who=n;draw()}},n?nm(n):'전체')}))}
+function seg(){return h('div',{'class':'seg',role:'group','aria-label':'누구의 지출'},[''].concat(S.d.people).map(function(n){return h('button',{'class':pc(n,S.who===n?'on':''),'aria-pressed':S.who===n?'true':'false',on:function(){S.who=n;draw()}},n?nm(n):'전체')}))}
 function mine(){return S.d.tx.filter(function(x){return !S.who||x.who===S.who})}
 
 function month0(){return S.d.today.slice(0,7)}
@@ -432,9 +432,9 @@ var CARD={
   },
   whos:function(m){
     var l=names(m.out.concat(m.sv)).map(function(n){var f=function(x){return x.who===n},o=m.out.filter(f),v=m.sv.filter(f);return {n:n,o:sum(o),v:sum(v),c:count(o),l:o.concat(v)}}),all=l.reduce(function(a,x){return a+Math.max(0,x.o+x.v)},0);
-    return box('누가 얼마 썼나','',[l.map(function(x,i){return h('button',{'class':'pr',disabled:!x.l.length,on:function(){peek(nm(x.n)+' · '+mon(S.ym),x.l,x.n)}},h('div',{},pw(i),h('span',{'class':p1(x.n)},nm(x.n)||'이름 없음',h('small',{'class':'num'},x.c+'건')),h('b',{'class':p1(x.n,'num')},wn(x.o+x.v))),h('em',{'class':'num'},'생활비 '+wn(x.o)+' + 저축·투자 '+wn(x.v)))}),
+    return box('누가 얼마 썼나','',[l.map(function(x,i){return h('button',{'class':'pr',disabled:!x.l.length,on:function(){peek(nm(x.n)+' · '+mon(S.ym),x.l,x.n)}},h('div',{},pw(i),h('span',{'class':pc(x.n)},nm(x.n)||'이름 없음',h('small',{'class':'num'},x.c+'건')),h('b',{'class':pc(x.n,'num')},wn(x.o+x.v))),h('em',{'class':'num'},'생활비 '+wn(x.o)+' + 저축·투자 '+wn(x.v)))}),
       all>0&&h('div',{'class':'split','aria-hidden':'true'},l.map(function(x,i){return x.o+x.v>0&&h('i',{'class':'w'+Math.min(i,2),style:'width:'+(x.o+x.v)/all*100+'%'})})),
-      all>0&&h('div',{'class':'ends2 num'},l.map(function(x){return h('span',{'class':p1(x.n)},nm(x.n)+' '+pct(x.o+x.v,all))}))],'who');
+      all>0&&h('div',{'class':'ends2 num'},l.map(function(x){return h('span',{'class':pc(x.n)},nm(x.n)+' '+pct(x.o+x.v,all))}))],'who');
   },
   where:function(m){
     var all=sum(m.out),g=group(m.out,function(x){return x.cat}).sort(function(a,b){return b.sum-a.sum}),up=g.filter(function(x){return x.sum>0}),few=S.wide||g.length<8?g:g.slice(0,6),top=up.length>7?up.slice(0,6):up.slice(0,7),rest=up.slice(top.length),pos=up.reduce(function(a,x){return a+x.sum},0);
@@ -555,7 +555,7 @@ function cardPage(){
   var C=S.d.cards||[],T=S.d.tax,c=S.d.tx.filter(function(x){return spent(x)&&!x.wait}),all=sum(c),pays=group(c,payOf).filter(function(g){return g.sum>0}).sort(function(a,b){return b.sum-a.sum}),pl=plans(1);
   return [names(C).map(function(w,i){
       var l=C.filter(function(x){return x.who===w}).sort(function(a,b){return (b.goal>0)-(a.goal>0)}),g=l.filter(function(x){return x.goal}),ok=g.filter(function(x){return x.sum>=x.goal}).length,un=g.some(function(x){return x.sum>=x.goal&&!x.skip.length});
-      return h('section',{'class':'card'+(second(w)?' q1':'')},h('div',{'class':'hd'},pw(i),h('h2',{'class':p1(w)},nm(w)),g.length>0&&h('span',{'class':'chip'+(ok<g.length||un?' wait':'')},ok<g.length?'채우는 중':un?'뺄 것 확인 전':'다 채웠어요')),
+      return h('section',{'class':'card'+(slot(w)<0?'':' q'+slot(w))},h('div',{'class':'hd'},pw(i),h('h2',{'class':pc(w)},nm(w)),g.length>0&&h('span',{'class':'chip'+(ok<g.length||un?' wait':'')},ok<g.length?'채우는 중':un?'뺄 것 확인 전':'다 채웠어요')),
         l.length?l.map(function(x){var left=x.goal-x.sum,no=x.skip.filter(function(k){return k!==NONE});
           return x.goal?h('button',{'class':'cr','aria-label':cardName(x)+' 실적 바꾸기',on:function(){goal(x)}},h('div',{'class':'l'},h('span',{},cardName(x)),h('b',{'class':'num '+(left>0?'':'pos')},left>0?wn(left)+'원 남음':x.skip.length?'채웠어요':'목표 금액은 넘음')),line(Math.max(0,x.sum/x.goal)),
               h('div',{'class':'ends2 num'},h('span',{},wn(x.sum)+' / '+wn(x.goal)),h('span',{},pct(x.sum,x.goal)+' · '+leftDays(x))),no.length>0&&h('em',{},no.join(', ')+(x.out?' '+wn(x.out):'')+' 뺌'),x.buy>0&&h('em',{},'할부로 산 '+wn(x.buy)+'은 산 금액 전체로 셈'),!x.skip.length&&x.sum>0&&h('p',{},'실적에서 빠지는 결제를 아직 안 정해서, 실제 실적은 이보다 적을 수 있어요.'))
@@ -577,9 +577,9 @@ function goal(x){
 }
 /* 연말정산 참고: 합계만. 세액은 셈하지 않음 */
 function taxPage(){
-  var T=S.d.tax,ps=S.d.people,v=function(w,k){return (T.who[w]||{})[k]||0},row=function(t,f,c){return h('div',{'class':c||''},h('span',{},t),ps.map(function(w){return h('span',{'class':p1(w)},wn(f(w)))}))},one=function(k){return function(w){return v(w,k)}},off=ps.reduce(function(a,w){return a+v(w,'off')},0),buy=ps.reduce(function(a,w){return a+v(w,'buy')},0);
+  var T=S.d.tax,ps=S.d.people,v=function(w,k){return (T.who[w]||{})[k]||0},row=function(t,f,c){return h('div',{'class':c||''},h('span',{},t),ps.map(function(w){return h('span',{'class':pc(w)},wn(f(w)))}))},one=function(k){return function(w){return v(w,k)}},off=ps.reduce(function(a,w){return a+v(w,'off')},0),buy=ps.reduce(function(a,w){return a+v(w,'buy')},0);
   if(!T.from)return box('연말정산 참고',T.year+'년',h('p',{'class':'sub',style:'margin:0'},T.year+'년에 적힌 결제가 아직 없어요.'),'tax');
-  return [box('연말정산 참고',T.year+'년 '+(T.from&&T.from.slice(5)!=='01'?mon(T.from)+'부터':'1월부터'),[h('div',{'class':'tb num'},h('div',{'class':'th'},h('span',{},''),ps.map(function(w){return h('span',{'class':p1(w)},nm(w))})),
+  return [box('연말정산 참고',T.year+'년 '+(T.from&&T.from.slice(5)!=='01'?mon(T.from)+'부터':'1월부터'),[h('div',{'class':'tb num'},h('div',{'class':'th'},h('span',{},''),ps.map(function(w){return h('span',{'class':pc(w)},nm(w))})),
       row('신용카드',one('credit')),row('체크카드',one('check')),row('지역화폐',one('local')),row('카드 합계',function(w){return v(w,'credit')+v(w,'check')+v(w,'local')},'tot'),
       row('병원·약국',one('med')),row('보험료',one('ins')),row('기부금',one('give')),row('월세·연세',one('rent'))),
     off>0&&h('p',{'class':'sub'},'세금, 보험료, 통신비처럼 카드 공제에서 빠지는 결제 '+wn(off)+'원은 카드 합계에서 뺐어요.'),buy>0&&h('p',{'class':'sub'},'할부로 산 '+wn(buy)+'원은 산 달에 전체 금액으로 넣었어요. 쓴 돈과 예산에는 카드 대금이 나가는 달마다 나눠 들어가요.')],'tax'),
@@ -712,7 +712,7 @@ function lineForm(){
   i.addEventListener('input',function(){S.line=i.value});
   i.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing)send()});
   var pickW=h('div',{'class':'seg',role:'group','aria-label':'누가 썼는지'});
-  (function paint(){put(pickW,S.d.people.map(function(n){return h('button',{'class':p1(n,who===n?'on':''),'aria-pressed':who===n?'true':'false',on:function(){who=S.addWho=n;paint()}},nm(n))}))})();
+  (function paint(){put(pickW,S.d.people.map(function(n){return h('button',{'class':pc(n,who===n?'on':''),'aria-pressed':who===n?'true':'false',on:function(){who=S.addWho=n;paint()}},nm(n))}))})();
   return [pickW,h('label',{'for':'line'},'한 줄로 적기'),i,er,h('button',{'class':'btn',on:send},'적기'),
     h('div',{'class':'sub',style:'margin:14px 0 4px'},'이렇게 적으면 돼요'),h('div',{'class':'chips'},['어제 엄마 용돈 10만원 이체','12/24 붕어빵 5천원 현금','월급 300만원 들어옴'].map(function(t){return h('button',{on:function(){S.line=i.value=t;i.focus()}},t)}))];
 }
@@ -892,6 +892,8 @@ function shrink(g,ok,bad){
 function readShot(g,ok,bad){
   shrink(g,function(a,b){call('ocr',{img:a},ok,function(m){if(b&&/못했/.test(m))call('ocr',{img:b},ok,bad);else bad(m)})},function(){bad('그림을 열지 못했어요. 다른 캡처를 골라 주세요.')});
 }
+/* 누구인지 고르는 칸도 고른 사람의 색으로 */
+function tint(e){var c=e.className,f=function(){e.className=pc(e.value,c)};f();e.addEventListener('change',f);return e}
 function sel(id,l,v,f){return h('select',{'class':'in',id:id},l.map(function(o){return h('option',{value:o,selected:o===v},f?f(o):o)}))}
 /* 지갑 적기: 한 사람의 지갑을 한 화면에서 금액만 적음. 빈 칸은 자산에 넣지 않음 */
 function wallets(who){
@@ -900,7 +902,7 @@ function wallets(who){
     var was=W.map(function(w,i){return wal(who,i).slice(0,w.parts?2:1).map(function(x){return x?x.amount:null})}),inp=[];
     var num=function(i){var v=i.value.replace(/[^\d]/g,'');return v===''?null:Number(v)};
     er.textContent='';
-    put(box,[h('div',{'class':'seg',role:'group','aria-label':'누구의 지갑인지',style:'margin-top:4px'},S.d.people.map(function(p){return h('button',{'class':p1(p,p===who?'on':''),'aria-pressed':p===who?'true':'false',on:function(){who=p;paint()}},nm(p))})),
+    put(box,[h('div',{'class':'seg',role:'group','aria-label':'누구의 지갑인지',style:'margin-top:4px'},S.d.people.map(function(p){return h('button',{'class':pc(p,p===who?'on':''),'aria-pressed':p===who?'true':'false',on:function(){who=p;paint()}},nm(p))})),
       W.map(function(w,i){
         var a=h('input',{'class':'in',id:'w'+i,inputmode:'numeric',placeholder:'0원',value:was[i][0]==null?'':won(was[i][0])}),c=w.parts&&h('input',{'class':'in',id:'c'+i,inputmode:'numeric',placeholder:'모르면 비워 두세요',value:was[i][1]==null?'':won(was[i][1])});
         var s=w.seen&&w.seen[who],from=was[i][0]==null&&s?s.v:null,say=h('p',{'class':'sub',role:'status'});
@@ -938,7 +940,7 @@ function wallets(who){
 }
 function assetEdit(x){
   var n=h('input',{'class':'in',id:'an',value:x?x.name:'',placeholder:'생활비 통장'}),a=h('input',{'class':'in',id:'aa',inputmode:'numeric',value:x?String(x.amount):''}),
-      k=sel('ak',S.d.kinds,x&&x.kind),w=sel('aw',S.d.people.concat('함께'),x?x.who:S.d.me,nm),er=h('div',{'class':'err',role:'alert'}),cap=h('div',{});
+      k=sel('ak',S.d.kinds,x&&x.kind),w=tint(sel('aw',S.d.people.concat('함께'),x?x.who:S.d.me,nm)),er=h('div',{'class':'err',role:'alert'}),cap=h('div',{});
   /* 고치는 자산의 금액을 캡처에서 읽음 */
   function fill(y){a.value=String(y.amount);er.textContent='';put(cap,h('p',{'class':'sub'},'금액이 맞는지 보고 저장을 눌러 주세요.'))}
   function got(r){
@@ -1022,7 +1024,7 @@ function review(box,raw,fails,n){
       open&&!choose&&field('input',y,'amount',{inputmode:'numeric',value:y.amount===''?'':won(y.amount),'aria-label':'금액'},function(v){v=v.replace(/[^\d]/g,'');return v===''?'':Number(v)}),
       open&&!y.to&&field('input',y,'name',{value:y.name,'aria-label':'이름',placeholder:'통장 이름'}),
       open&&spots.length>1&&pickOf(spots,y.to?String(y.to.row):'new','적을 곳',function(v){y.to=v==='new'?null:S.d.assets.filter(function(a){return String(a.row)===v})[0];y.hint='';if(y.to)y.kind=y.to.kind}),
-      open&&h('div',{'class':'two'},pickOf(S.d.people.concat('함께').map(function(p){return [p,nm(p)]}),y.who,'누구',function(v){y.who=v;aim(y)}),!y.to&&pickOf(S.d.kinds.map(function(k){return [k,k]}),y.kind,'종류',function(v){y.kind=v})));
+      open&&h('div',{'class':'two'},tint(pickOf(S.d.people.concat('함께').map(function(p){return [p,nm(p)]}),y.who,'누구',function(v){y.who=v;aim(y)})),!y.to&&pickOf(S.d.kinds.map(function(k){return [k,k]}),y.kind,'종류',function(v){y.kind=v})));
   }
   function pick(y,i){  // 하나를 고르면 같은 사진의 나머지도 같은 쪽 금액으로
     y.amount=y.opts[i];er.textContent='';
@@ -1036,7 +1038,7 @@ function review(box,raw,fails,n){
   function paint(){
     var on=rows.filter(function(y){return y.on}).length;
     // 모두 한 사람의 통장이면 한 번에 바꿈
-    put(whose,rows.length>1&&h('div',{'class':'seg',role:'group','aria-label':'모두 누구의 통장인지'},S.d.people.concat('함께').map(function(p){var all=rows.every(function(y){return !y.on||y.who===p});return h('button',{'class':p1(p,all?'on':''),'aria-pressed':all?'true':'false',on:function(){rows.forEach(function(y){y.who=p;aim(y)});er.textContent='';paint()}},nm(p))})));
+    put(whose,rows.length>1&&h('div',{'class':'seg',role:'group','aria-label':'모두 누구의 통장인지'},S.d.people.concat('함께').map(function(p){var all=rows.every(function(y){return !y.on||y.who===p});return h('button',{'class':pc(p,all?'on':''),'aria-pressed':all?'true':'false',on:function(){rows.forEach(function(y){y.who=p;aim(y)});er.textContent='';paint()}},nm(p))})));
     put(list,rows.map(line));btn.textContent=on?(on>1?on+'개 ':'')+'모두 저장':'저장할 것이 없어요';btn.disabled=!on;
   }
   function saveAll(){
@@ -1102,7 +1104,7 @@ function push(r){
   sheet('카드 알림 연결하기',[h('p',{'class':'sub'},'아이폰 iOS 27의 단축어 앱에서 해요. 카드가 여러 장이어도 단축어 하나로 돼요. 카카오톡으로 오는 카드만 하나 더 만들어요. 메뉴 이름이 조금 다르면 비슷한 것을 고르세요.'),L,
     h('p',{'class':'sub'},'이 열쇠로는 새 결제를 보내기만 할 수 있고, 가계부를 볼 수는 없어요.'),h('button',{'class':'btn',on:close},'닫기')]);
 }
-function sheet(t,x,who){put('over',[h('div',{'class':'shade',on:close}),h('section',{'class':'sheet',role:'dialog','aria-modal':'true','aria-label':t},h('h2',{'class':p1(who)},t),x)])}
+function sheet(t,x,who){put('over',[h('div',{'class':'shade',on:close}),h('section',{'class':'sheet',role:'dialog','aria-modal':'true','aria-label':t},h('h2',{'class':pc(who)},t),x)])}
 function close(){put('over',null)}
 
 /* 앱으로 돌아오거나 켜 둔 동안 새 알림을 저절로 불러옴. 무언가 적거나 고르는 중에는 하지 않음 */

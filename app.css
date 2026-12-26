@@ -1,5 +1,5 @@
-:root{color-scheme:light dark;--bg:#F3F7FD;--card:#FFFFFF;--ink:#0F1B2D;--sub:#55647A;--line:#DEE6F1;--soft:#E9F0FA;--main:#0B4EA2;--onMain:#FFFFFF;--hero:#0B4EA2;--sky:#8DB9EC;--orange:#B4560C;--warnBg:#FFF1DC;--warnInk:#8A4B07;--red:#C0322B;--sat:#2F6FD0;--pink:#BF2E78;--pinkFill:#E0568F;--pinkBg:#FCE7F0;--edge:#17304F;--drop:rgba(15,27,45,.10);--h1:#E3EDFA;--h2:#C5DAF5;--h3:#A2C5EF;--h4:#7FB0E9}
-@media (prefers-color-scheme:dark){:root{--bg:#0A1220;--card:#141F32;--ink:#EAF0F9;--sub:#9BABC2;--line:#25344D;--soft:#1F2C43;--main:#7DB4FF;--onMain:#08182E;--hero:#12407F;--sky:#3D6CA8;--orange:#F0A35A;--warnBg:#3A2A14;--warnInk:#FFD19A;--red:#FF8E80;--sat:#8DB4FF;--pink:#FF9DC2;--pinkFill:#E8679B;--pinkBg:#43233A;--edge:#5B77A0;--drop:rgba(0,0,0,.35);--h1:#1A2A44;--h2:#1F3A5F;--h3:#264B79;--h4:#2F5E96}}
+:root{color-scheme:light dark;--bg:#F3F7FD;--card:#FFFFFF;--ink:#0F1B2D;--sub:#55647A;--line:#DEE6F1;--soft:#E9F0FA;--main:#0B4EA2;--onMain:#FFFFFF;--hero:#0B4EA2;--sky:#8DB9EC;--orange:#B4560C;--warnBg:#FFF1DC;--warnInk:#8A4B07;--red:#C0322B;--sat:#2F6FD0;--pink:#BF2E78;--pinkFill:#E0568F;--pinkBg:#FCE7F0;--blueBg:#E1ECFA;--edge:#17304F;--drop:rgba(15,27,45,.10);--h1:#E3EDFA;--h2:#C5DAF5;--h3:#A2C5EF;--h4:#7FB0E9}
+@media (prefers-color-scheme:dark){:root{--bg:#0A1220;--card:#141F32;--ink:#EAF0F9;--sub:#9BABC2;--line:#25344D;--soft:#1F2C43;--main:#7DB4FF;--onMain:#08182E;--hero:#12407F;--sky:#3D6CA8;--orange:#F0A35A;--warnBg:#3A2A14;--warnInk:#FFD19A;--red:#FF8E80;--sat:#8DB4FF;--pink:#FF9DC2;--pinkFill:#E8679B;--pinkBg:#43233A;--blueBg:#1F3A5F;--edge:#5B77A0;--drop:rgba(0,0,0,.35);--h1:#1A2A44;--h2:#1F3A5F;--h3:#264B79;--h4:#2F5E96}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%}
 html{overflow-x:hidden;touch-action:pan-y pinch-zoom}
@@ -276,13 +276,15 @@ label{display:block;font-size:14px;font-weight:600;color:var(--sub);margin:4px 0
 .tri em{display:block;font-style:normal;font-size:12px;color:var(--sub);white-space:nowrap}
 .dt{display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:8px;flex:none}
 .w0{background:var(--main)}.w1{background:var(--pinkFill)}.w2{background:var(--sub)}
-/* 설정의 두 번째 사람 것은 어디서나 분홍 */
-.p1,.q1 .pos{color:var(--pink)!important}
-.tag>.p1,.sub>.p1,.wd em>.p1{background:var(--pinkBg);border-radius:6px;padding:1px 6px;font-weight:700}
-button.p1.on,.btn.p1{background:var(--pink)!important;color:var(--onMain)!important}
-.card.q1{border-color:var(--pinkFill)}
-.q1 .pace i{background:var(--pinkFill)}
-.q1 .chip:not(.wait){color:var(--pink);border-color:var(--pinkFill)}
+/* 설정의 첫 번째 사람 것은 어디서나 파랑, 두 번째 사람 것은 분홍 */
+.p0,.q0{--pc:var(--main);--pf:var(--main);--pb:var(--blueBg)}
+.p1,.q1{--pc:var(--pink);--pf:var(--pinkFill);--pb:var(--pinkBg)}
+.p0,.p1,.q0 .pos,.q1 .pos{color:var(--pc)!important}
+.tag>.p0,.tag>.p1,.sub>.p0,.sub>.p1,.wd em>.p0,.wd em>.p1{background:var(--pb);border-radius:6px;padding:1px 6px;font-weight:700}
+button.p0.on,button.p1.on,.btn.p0,.btn.p1{background:var(--pc)!important;color:var(--onMain)!important}
+.card.q0,.card.q1{border-color:var(--pf)}
+.q0 .pace i,.q1 .pace i{background:var(--pf)}
+.q0 .chip:not(.wait),.q1 .chip:not(.wait){color:var(--pc);border-color:var(--pf)}
 .pr{display:block;width:100%;padding:12px 0;border-top:1px solid var(--line)}
 .hd+.pr{border-top:0;padding-top:0}
 .pr>div{display:flex;align-items:center}
