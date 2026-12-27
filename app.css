@@ -173,6 +173,7 @@ svg{display:block}
 .mk i{width:14px;border-radius:4px 4px 0 0;background:var(--sky);margin:0 2px}
 .mk .c1{background:var(--sky)}
 .mb.one .mk i{width:30px}
+.mb .mm .mk i.neg{background:var(--red);opacity:.75}
 .mb .now .mk i{background:var(--main)}
 .mb .now span,.mb .now em{color:var(--main);font-weight:800}
 .mb span{font-size:13px;color:var(--sub)}

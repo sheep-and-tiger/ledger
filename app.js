@@ -394,8 +394,8 @@ function cycle(){
   if(st>1)l=l.concat(txOf(near(from,1)));
   return {a:a,b:b,st:st,days:dt(b)-dt(a)+1,gone:dt(t)-dt(a)+1,left:dt(b)-dt(t),label:dot(a)+' – '+dot(b),ready:has(from),in_:l.filter(function(x){return x.date>=a&&x.date<=b&&isInc(x)&&!x.wait}),save:l.filter(function(x){return x.date>=a&&x.date<=b&&saved(x)}),tx:l.filter(function(x){return x.date>=a&&x.date<=b&&living(x)&&!x.wait}),ap:l.filter(function(x){return x.date>=a&&x.date<=b&&apart(x)&&!x.wait})};
 }
-/* 저축이나 투자로 옮긴 돈 */
-function saved(x){return !spent(x)&&!x.wait&&!x.plan&&!x.cost&&!x.plus&&(x.type==='투자'||x.amount>0&&/적금|저축|청약|투자|증권|펀드|연금/.test(x.shop+' '+(x.memo||'')))}
+/* 저축이나 투자로 옮긴 돈. 서버가 가려 보낸 답(sv)을 쓰고, 없으면 여기서 가림. 주식을 판 돈은 음수라 더하면 산 돈에서 빠짐 */
+function saved(x){return !spent(x)&&!x.wait&&(x.sv!=null?x.sv:!x.plan&&!x.cost&&!x.moved&&!x.inc&&!x.got&&(x.type==='투자'||x.amount>0&&/적금|저축|청약|투자|증권|펀드|연금/.test(x.shop+' '+(x.memo||''))))}
 function count(l){return l.filter(function(x){return x.amount>0}).length}
 function pct(v,all){var n=all>0?Math.max(0,v/all*100):0;return String(n>=10||n===0?Math.round(n*10)/10:Math.max(.1,Math.round(n*10)/10))+'%'}
 function group(l,f){var o={},k=[];l.forEach(function(x){var n=f(x);if(!o[n]){o[n]={name:n,sum:0,n:0,l:[]};k.push(o[n])}o[n].sum+=x.amount;if(x.amount>0&&x.plan!=='share')o[n].n++;o[n].l.push(x)});return k}
@@ -423,13 +423,13 @@ function tri(l){return h('div',{'class':'tri'},l.map(function(x){return h('div',
 function names(l){var o=S.d.people.slice();l.forEach(function(x){if(o.indexOf(x.who)<0)o.push(x.who)});return o}
 function pw(i){return h('i',{'class':'dt w'+Math.min(i,2)})}
 /* 월급에서 저축·투자로 옮긴 돈의 비율. 월급이 안 적힌 달은 비워 둠 */
-function rate(sv,pay){return pay>0?pct(sv,pay):'–'}
+function rate(sv,pay){return pay>0&&sv>=0?pct(sv,pay):'–'}
 var CARD={
-  total:function(m){
-    var o=sum(m.out),v=sum(m.sv),pay=earned(m.inn.filter(function(x){return srcOf(x)===S.d.pay})),z=near(S.ym,1);
+  total:function(m){  // 판 돈이 더 많은 달은 나간 돈에 저축·투자를 0으로 넣음
+    var o=sum(m.out),v=sum(m.sv),w=Math.max(0,v),less=v<0&&'판 돈이 더 많아요',pay=earned(m.inn.filter(function(x){return srcOf(x)===S.d.pay})),z=near(S.ym,1);
     return h('section',{'class':'card',id:'total'},h('div',{'class':'hd'},h('span',{'class':'cap num',style:'flex:1;text-align:left'},(+S.ym.slice(5))+'.1 – '+dot(dmy(dt(z+'-01')-1))),h('span',{'class':'chip num'},count(m.out)+'건')),
-      h('div',{'class':'lb'},'나간 돈'),h('div',{'class':'huge'+(wn(o+v).length>10?' long':wn(o+v).length>9?' mid':'')},wn(o+v),h('small',{},'원')),
-      tri(m.ap.length?[['생활비',wn(sum(m.liv))],[apName(m.ap),wn(sum(m.ap)),'생활비에 안 넣음'],['저축·투자',wn(v),pay>0?'저축률 '+rate(v,pay):'','pos']]:[['생활비',wn(o)],['저축·투자',wn(v),'','pos'],['저축률',rate(v,pay),pay>0?'월급 대비':'월급이 적히면 보여요']]));
+      h('div',{'class':'lb'},'나간 돈'),h('div',{'class':'huge'+(wn(o+w).length>10?' long':wn(o+w).length>9?' mid':'')},wn(o+w),h('small',{},'원')),
+      tri(m.ap.length?[['생활비',wn(sum(m.liv))],[apName(m.ap),wn(sum(m.ap)),'생활비에 안 넣음'],['저축·투자',wn(v),less||(pay>0?'저축률 '+rate(v,pay):''),v<0?'':'pos']]:[['생활비',wn(o)],['저축·투자',wn(v),less,v<0?'':'pos'],['저축률',rate(v,pay),pay>0?'월급 대비':'월급이 적히면 보여요']]));
   },
   /* 실적을 세는 날이 이레 안쪽으로 남았는데 모자랄 때만 */
   warn:function(m){
@@ -437,8 +437,8 @@ var CARD={
     return l.length>0&&h('button',{'class':'need',on:go('cards')},h('span',{'class':'num'},'카드 실적이 모자라요',h('em',{},join(l.map(function(x){return wh(x.who,' '+wn(x.goal-x.sum)+'원')}),', '),' 더 · '+leftDays(l[0]))),icon('right',20));
   },
   whos:function(m){
-    var l=names(m.out.concat(m.sv)).map(function(n){var f=function(x){return x.who===n},o=m.out.filter(f),v=m.sv.filter(f);var ap=o.filter(apart);return {n:n,o:sum(o),ap:ap,v:sum(v),c:count(o),l:o.concat(v)}}),all=l.reduce(function(a,x){return a+Math.max(0,x.o+x.v)},0);
-    return box('누가 얼마 썼나','',[l.map(function(x,i){return h('button',{'class':'pr',disabled:!x.l.length,on:function(){peek(nm(x.n)+' · '+mon(S.ym),x.l,x.n)}},h('div',{},pw(i),h('span',{'class':pc(x.n)},nm(x.n)||'이름 없음',h('small',{'class':'num'},x.c+'건')),h('b',{'class':pc(x.n,'num')},wn(x.o+x.v))),h('em',{'class':'num'},'생활비 '+wn(x.o-sum(x.ap))+(x.ap.length?' + '+apName(x.ap)+' '+wn(sum(x.ap)):'')+' + 저축·투자 '+wn(x.v)))}),
+    var l=names(m.out.concat(m.sv)).map(function(n){var f=function(x){return x.who===n},o=m.out.filter(f),v=m.sv.filter(f);var ap=o.filter(apart);var sv=sum(v);return {n:n,o:sum(o),ap:ap,s:sv,v:Math.max(0,sv),c:count(o),l:o.concat(v)}}),all=l.reduce(function(a,x){return a+Math.max(0,x.o+x.v)},0);
+    return box('누가 얼마 썼나','',[l.map(function(x,i){return h('button',{'class':'pr',disabled:!x.l.length,on:function(){peek(nm(x.n)+' · '+mon(S.ym),x.l,x.n)}},h('div',{},pw(i),h('span',{'class':pc(x.n)},nm(x.n)||'이름 없음',h('small',{'class':'num'},x.c+'건')),h('b',{'class':pc(x.n,'num')},wn(x.o+x.v))),h('em',{'class':'num'},'생활비 '+wn(x.o-sum(x.ap))+(x.ap.length?' + '+apName(x.ap)+' '+wn(sum(x.ap)):'')+(x.s<0?' · 저축·투자 ':' + 저축·투자 ')+wn(x.s)))}),
       all>0&&h('div',{'class':'split','aria-hidden':'true'},l.map(function(x,i){return x.o+x.v>0&&h('i',{'class':'w'+Math.min(i,2),style:'width:'+(x.o+x.v)/all*100+'%'})})),
       all>0&&h('div',{'class':'ends2 num'},l.map(function(x){return h('span',{'class':pc(x.n)},nm(x.n)+' '+pct(x.o+x.v,all))}))],'who');
   },
@@ -555,6 +555,7 @@ function leaks(ym){
 }
 /* 순자산이 지난달보다 자란 만큼. 새로 등록한 자산은 자란 돈이 아니라 뺌 */
 function grown(H,ym,all){var a=H.filter(function(x){return x.ym===ym})[0],b=H.filter(function(x){return x.ym===near(ym,-1)})[0];return !a||!b?null:all?a.plus-b.plus-a.add:a.plus-a.minus-(b.plus-b.minus)-a.add+a.debt}
+/* 음수 막대는 붉게 */
 function bars(l,cl){var btn=l.some(function(x){return x.f});var mx=Math.max.apply(null,[1].concat(l.map(function(x){return Math.max.apply(null,x.v.map(Math.abs))})));return h('div',{'class':'mb '+(cl||'')},l.map(function(x){return h(btn?'button':'div',btn?{'class':'mm'+(x.on?' now':''),'aria-label':x.n+' '+(x.t||'0'),on:x.f}:{'class':'mm'+(x.on?' now':'')},h('em',{'class':'num'},x.t||''),h('div',{'class':'mk'},x.v.map(function(n,i){return h('i',{'class':'c'+i+(n<0?' neg':''),style:'height:'+Math.max(n?2:0,Math.abs(n)/mx*100)+'%'})})),h('span',{},x.n))}))}
 function months6(n){var o=[],m=month0();for(var i=(n||6)-1;i>=0;i--)o.push(near(m,-i));return o.filter(function(k){return (S.d.flow||{})[k]})}
 function mon(k){return (+k.slice(5))+'월'}
