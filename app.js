@@ -290,7 +290,7 @@ function todo(){return S.d.misc.length+S.d.review.length+ask0().length+ask1().le
 /* 맨 위에 늘 보이는 메뉴 다섯 개. 누르면 그 화면으로 바로 바뀌고, 각 화면은 아래로 내려 봄 */
 var MENU=[['','month','이번 달'],['cards','card','카드 실적'],['trend','trend','월별 추이'],['asset','pie','자산·목표'],['write','pen','적기']],HOLD={'':1,list:1};
 function at(p){S.page=p;S.tab=HOLD[p]?'month':'home'}
-function go(p,ym){return function(){S.nav=[];S.top=p;S.cat=S.q=S.day=S.who='';S.hits=null;S.wide=0;if(ym||HOLD[p])S.ym=ym||month0();at(p);if(!S.m[S.ym])load();show(1);window.scrollTo(0,0)}}
+function go(p,ym){return function(){S.nav=[];S.top=p;S.cat=S.q=S.day=S.who='';S.hits=null;S.wide=S.taxWas=0;if(ym||HOLD[p])S.ym=ym||month0();at(p);if(!S.m[S.ym])load();show(1);window.scrollTo(0,0)}}
 function open(p,cat){return function(){
   S.nav.push({p:S.page,y:window.pageYOffset||0,ym:S.ym,cat:S.cat,q:S.q,hits:S.hits,day:S.day,who:S.who});
   S.cat=cat||'';S.q='';S.hits=null;S.day=S.who='';at(p);show(1);window.scrollTo(0,0);
@@ -400,7 +400,7 @@ function count(l){return l.filter(function(x){return x.amount>0}).length}
 function pct(v,all){var n=all>0?Math.max(0,v/all*100):0;return String(n>=10||n===0?Math.round(n*10)/10:Math.max(.1,Math.round(n*10)/10))+'%'}
 function group(l,f){var o={},k=[];l.forEach(function(x){var n=f(x);if(!o[n]){o[n]={name:n,sum:0,n:0,l:[]};k.push(o[n])}o[n].sum+=x.amount;if(x.amount>0&&x.plan!=='share')o[n].n++;o[n].l.push(x)});return k}
 /* 묶음 하나의 내역을 아래에서 올라오는 창으로. 닫으면 보던 자리 그대로 */
-function peek(t,l,who){var y=l.slice().sort(function(a,b){return a.date+a.time<b.date+b.time?1:-1});sheet(t,[h('p',{'class':'sub num',style:'margin:0 0 6px'},count(l)+'건 · '+amt(sum(l.filter(spent)))),h('div',{},y.map(function(x){return txRow(x,true)}))],who)}
+function peek(t,l,who,sub){if(!sub&&l.length&&l.every(isInc))sub=l.length+'건 · '+amt(earned(l));var y=l.slice().sort(function(a,b){return a.date+a.time<b.date+b.time?1:-1});sheet(t,[h('p',{'class':'sub num',style:'margin:0 0 6px'},sub||count(l)+'건 · '+amt(sum(l.filter(spent)))),h('div',{},y.map(function(x){return txRow(x,true)}))],who)}
 function payOf(x){
   var c=String(x.card||''),t=String(x.type||'');
   if(!c)return /현금/.test(t)?'현금':/이체|송금/.test(t)?'계좌 이체':'현금·이체';
@@ -426,9 +426,12 @@ function pw(i){return h('i',{'class':'dt w'+Math.min(i,2)})}
 function rate(sv,pay){return pay>0&&sv>=0?pct(sv,pay):'–'}
 var CARD={
   total:function(m){  // 판 돈이 더 많은 달은 나간 돈에 저축·투자를 0으로 넣음
-    var o=sum(m.out),v=sum(m.sv),w=Math.max(0,v),less=v<0&&'판 돈이 더 많아요',pay=earned(m.inn.filter(function(x){return srcOf(x)===S.d.pay})),z=near(S.ym,1);
-    return h('section',{'class':'card',id:'total'},h('div',{'class':'hd'},h('span',{'class':'cap num',style:'flex:1;text-align:left'},(+S.ym.slice(5))+'.1 – '+dot(dmy(dt(z+'-01')-1))),h('span',{'class':'chip num'},count(m.out)+'건')),
-      h('div',{'class':'lb'},'나간 돈'),h('div',{'class':'huge'+(wn(o+w).length>10?' long':wn(o+w).length>9?' mid':'')},wn(o+w),h('small',{},'원')),
+    var o=sum(m.out),v=sum(m.sv),w=Math.max(0,v),less=v<0&&'판 돈이 더 많아요',pay=earned(m.inn.filter(function(x){return srcOf(x)===S.d.pay})),z=near(S.ym,1),all=earned(m.inn),rest=all-o-v;
+    /* 두 칸을 나란히. 누르면 그 내역이 열리고, 아직 없어도 자리는 그대로 */
+    var side2=function(t,n,l,c,sub){return h('button',{'class':'s2'+c,disabled:!l.length,'aria-label':t+' '+amt(n)+(l.length?' 내역 보기':''),on:function(){peek(t+' · '+mon(S.ym),l,'',sub)}},h('span',{},t,l.length>0&&icon('right',15)),h('b',{'class':'num'},wn(n),h('small',{},'원')))};
+    return h('section',{'class':'card',id:'total'},h('div',{'class':'hd'},h('span',{'class':'cap num',style:'flex:1;text-align:left'},(+S.ym.slice(5))+'.1 – '+dot(dmy(dt(z+'-01')-1))),h('span',{'class':'chip num'},'지출 '+count(m.out)+'건')),
+      h('div',{'class':'io2'+(Math.max(wn(all).length,wn(o+w).length)>9?' long':'')},side2('들어온 돈',all,m.inn,' sin',m.inn.length+'건 · '+amt(all)),side2('나간 돈',o+w,m.out.concat(m.sv),'',count(m.out)+'건 · '+amt(o+w))),
+      h('div',{'class':'left2'},h('span',{},'남은 돈',v<0&&m.inn.length>0&&h('small',{},'주식을 판 돈을 더함')),m.inn.length?h('b',{'class':'num '+(rest<0?'neg':'pos')},amt(rest)):h('em',{},'수입이 적히면 보여요')),
       tri(m.ap.length?[['생활비',wn(sum(m.liv))],[apName(m.ap),wn(sum(m.ap)),'생활비에 안 넣음'],['저축·투자',wn(v),less||(pay>0?'저축률 '+rate(v,pay):''),v<0?'':'pos']]:[['생활비',wn(o)],['저축·투자',wn(v),less,v<0?'':'pos'],['저축률',rate(v,pay),pay>0?'월급 대비':'월급이 적히면 보여요']]));
   },
   /* 실적을 세는 날이 이레 안쪽으로 남았는데 모자랄 때만 */
@@ -455,9 +458,9 @@ var CARD={
   },
   income:function(m){
     var all=earned(m.inn),g=group(m.inn,srcOf).sort(function(a,b){return a.sum-b.sum}),got=-sum(m.T.filter(function(x){return x.got&&!isInc(x)})),cost=sum(m.T.filter(function(x){return x.cost}));
-    return box('들어온 돈',g.length?wn(all)+'원':'',[g.length?h('div',{'class':'rows'},g.map(function(x){var who=join(names([]).filter(function(n){return x.l.some(function(y){return y.who===n})}).map(function(n){return wh(n,' '+wn(earned(x.l.filter(function(y){return y.who===n}))))}));
+    return box('들어온 돈',g.length?'누르면 내역이 보여요':'',[g.length?h('div',{'class':'rows'},g.map(function(x){var who=join(names([]).filter(function(n){return x.l.some(function(y){return y.who===n})}).map(function(n){return wh(n,' '+wn(earned(x.l.filter(function(y){return y.who===n}))))}));
         return wide(x.name,pct(-x.sum,all),who,wn(-x.sum),x.sum/g[0].sum,function(){peek(x.name,x.l)},' sk')})):h('p',{'class':'sub'},'아직 적힌 수입이 없어요.'),
-      all>0&&kv([['나간 돈을 빼고 남은 돈',wn(all-sum(m.out)-sum(m.sv)),all<sum(m.out)+sum(m.sv)?'neg':'pos']],' io'),(got>0||cost>0)&&kv([got>0&&['캐시백·정책수당 (수입에 안 넣음)',wn(got)],cost>0&&['투자 비용 (생활비에 안 넣음)',wn(cost)]],' io')],'income');
+      (got>0||cost>0)&&kv([got>0&&['캐시백·정책수당 (수입에 안 넣음)',wn(got)],cost>0&&['투자 비용 (생활비에 안 넣음)',wn(cost)]],' io')],'income');
   },
   /* 예산은 이번 주기만. 지난달의 예산은 남겨 두지 않아 보여 주지 않음 */
   limit:function(m){
@@ -589,12 +592,12 @@ function goal(x){
 }
 /* 연말정산 참고: 합계만. 세액은 셈하지 않음 */
 function taxPage(){
-  var T=S.d.tax,ps=S.d.people,v=function(w,k){return (T.who[w]||{})[k]||0},row=function(t,f,c){return h('div',{'class':c||''},h('span',{},t),ps.map(function(w){return h('span',{'class':pc(w)},wn(f(w)))}))},one=function(k){return function(w){return v(w,k)}},off=ps.reduce(function(a,w){return a+v(w,'off')},0),buy=ps.reduce(function(a,w){return a+v(w,'buy')},0);
-  if(!T.from)return box('연말정산 참고',T.year+'년',h('p',{'class':'sub',style:'margin:0'},T.year+'년에 적힌 결제가 아직 없어요.'),'tax');
-  return [box('연말정산 참고',T.year+'년 '+(T.from&&T.from.slice(5)!=='01'?mon(T.from)+'부터':'1월부터'),[h('div',{'class':'tb num'},h('div',{'class':'th'},h('span',{},''),ps.map(function(w){return h('span',{'class':pc(w)},nm(w))})),
+  var W=S.d.taxWas,old=W&&S.taxWas,T=old?W:S.d.tax,ps=S.d.people,v=function(w,k){return (T.who[w]||{})[k]||0},row=function(t,f,c){return h('div',{'class':c||''},h('span',{},t),ps.map(function(w){return h('span',{'class':pc(w)},wn(f(w)))}))},one=function(k){return function(w){return v(w,k)}},off=ps.reduce(function(a,w){return a+v(w,'off')},0),buy=ps.reduce(function(a,w){return a+v(w,'buy')},0);
+  return [box('연말정산 참고',T.year+'년 '+(T.from&&T.from.slice(5)!=='01'?mon(T.from)+'부터':'1월부터'),[!T.from&&h('p',{'class':'sub',style:'margin:0 0 8px'},T.year+'년에 적힌 결제가 아직 없어요. 결제가 적히면 여기에 더해져요.'),h('div',{'class':'tb num'},h('div',{'class':'th'},h('span',{},''),ps.map(function(w){return h('span',{'class':pc(w)},nm(w))})),
       row('신용카드',one('credit')),row('체크카드',one('check')),row('지역화폐',one('local')),row('카드 합계',function(w){return v(w,'credit')+v(w,'check')+v(w,'local')},'tot'),
       row('병원·약국',one('med')),row('보험료',one('ins')),row('기부금',one('give')),row('월세·연세',one('rent'))),
-    off>0&&h('p',{'class':'sub'},'세금, 보험료, 통신비처럼 카드 공제에서 빠지는 결제 '+wn(off)+'원은 카드 합계에서 뺐어요.'),buy>0&&h('p',{'class':'sub'},'할부로 산 '+wn(buy)+'원은 산 달에 전체 금액으로 넣었어요. 쓴 돈과 예산에는 카드 대금이 나가는 달마다 나눠 들어가요.')],'tax'),
+    off>0&&h('p',{'class':'sub'},'세금, 보험료, 통신비처럼 카드 공제에서 빠지는 결제 '+wn(off)+'원은 카드 합계에서 뺐어요.'),buy>0&&h('p',{'class':'sub'},'할부로 산 '+wn(buy)+'원은 산 달에 전체 금액으로 넣었어요. 쓴 돈과 예산에는 카드 대금이 나가는 달마다 나눠 들어가요.'),
+    W&&h('button',{'class':'link mid',on:function(){S.taxWas=!old;draw()}},(old?S.d.tax.year:W.year)+'년 보기')],'tax'),
     h('p',{'class':'sub note'},'가계부에 적힌 결제를 더한 참고용 숫자예요. 실제 공제는 홈택스 자료로 확인해 주세요. 대중교통, 전통시장, 현금영수증은 나눌 수 없어 넣지 않았어요.')];
 }
 function budget(){
@@ -761,7 +764,7 @@ function check(){
       return h('button',{'class':'row',on:function(){planEdit(x)}},h('div',{'class':'m'},h('b',{},(x.card||'할부')+(x.card?'카드 결제일':' 결제일')),h('span',{'class':'tag'},wh(x.who),' · '+x.shop+' 할부를 나눠 적으려면 필요해요')),h('div',{'class':'r'},h('span',{'class':'tag warn'},'정하기')))})),r.length>0&&h('div',{'class':'day'},h('span',{},'어떤 돈인지 골라 주세요')),
     r.map(function(x){return h('section',{'class':'card'},h('div',{'class':'l',style:'display:flex'},h('b',{style:'flex:1;font-size:17px'},x.shop||'내용 확인'),h('b',{'class':'num',style:'font-size:17px'},x.amount===''?'금액 확인':amt(x.amount))),
       h('div',{'class':'sub',style:'margin-top:3px'},x.who?wh(x.who):null,(x.who?' · ':'')+x.date.slice(5).replace('-','/')+' · '+x.why),
-      h('div',{'class':'pair'},h('button',{'class':'btn btn2',on:function(){save('drop',same(x),function(d){d.review=without(d.review,x)},function(){toast('목록에서 뺐어요.')})}},'아니에요'),h('button',{'class':'btn',on:function(){register(x)}},inv(x)?'적을래요':came(x)?'적을래요':'생활비예요')),
+      h('div',{'class':'pair'},h('button',{'class':'btn btn2',on:function(){save('drop',same(x),function(d){d.review=without(d.review,x)},function(){toast('내역에 적지 않고 목록에서 뺐어요.')})}},'적지 않고 빼기'),h('button',{'class':'btn',on:function(){register(x)}},inv(x)||came(x)?'내역에 적기':'생활비로 적기')),
       x.pay>0&&S.d.wals&&h('button',{'class':'btn btn2',style:'margin-top:8px',on:function(){charge(x)}},S.d.wals[x.pay].name+'에 충전했어요'))}),
     m.length>0&&h('div',{'class':'day'},h('span',{},'분류를 골라 주세요')),m.length>0&&h('div',{'class':'list'},m.map(function(x){return txRow(x,true)}))];
 }
