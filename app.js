@@ -528,7 +528,7 @@ function seek(){var q=S.q;if(q)call('find',{q:q},function(r){if(S.q===q&&$('hb')
 function hits(){
   var w=S.q.split(/\s+/).map(norm).filter(Boolean),l=[];
   if(S.hits)l=S.hits.list;
-  else Object.keys(S.m).forEach(function(k){l=l.concat(txOf(k).filter(function(x){var y=norm([x.shop,x.memo,x.cat,x.card,x.type,x.who,x.src].join('|')),a=String(Math.abs(x.amount));return w.every(function(z){return y.indexOf(z)>=0||a===z.replace('원','')})}))});
+  else Object.keys(S.m).forEach(function(k){l=l.concat(txOf(k).filter(function(x){var y=norm([x.shop,x.was||'',x.memo,x.cat,x.card,x.type,x.who,x.src].join('|')),a=String(Math.abs(x.amount));return w.every(function(z){return y.indexOf(z)>=0||a===z.replace('원','')})}))});
   l=l.slice().sort(function(a,b){return a.date+a.time<b.date+b.time?1:-1});
   var n=S.hits?S.hits.n:l.length,t=S.hits?S.hits.sum:sum(l.filter(spent));
   if(!l.length)return h('div',{'class':'card empty',role:'status'},S.hits?'찾은 내역이 없어요.':'찾는 중이에요.');
@@ -537,10 +537,10 @@ function hits(){
 /* 새는 돈: 늘어난 종류, 작은 결제, 매달 나가는 돈, 사람이 표시한 아까운 돈. 앱이 낭비라고 판단하지 않음 */
 function fixed(now){
   var k={},ms=[near(now,-2),near(now,-1),now];
-  ms.forEach(function(m){txOf(m).forEach(function(x){if(!spent(x)||x.wait||x.amount<=0||x.plan)return;var n=norm(x.shop);(k[n]=k[n]||{})[m]=(k[n][m]||[]).concat(x.amount)})});
+  ms.forEach(function(m){txOf(m).forEach(function(x){if(!spent(x)||x.wait||x.amount<=0||x.plan)return;var n=norm(x.was||x.shop);(k[n]=k[n]||{})[m]=(k[n][m]||[]).concat(x.amount)})});
   return function(x){
     if(/보험|구독|통신|주거|공과/.test(x.cat))return true;
-    var o=k[norm(x.shop)]||{},l=Object.keys(o);if(l.length<2)return false;
+    var o=k[norm(x.was||x.shop)]||{},l=Object.keys(o);if(l.length<2)return false;
     return l.every(function(m){return o[m].length===1&&Math.abs(o[m][0]-x.amount)<=x.amount*.1});
   };
 }
@@ -692,6 +692,7 @@ function cats(now,fn,more){return chips((more||[]).concat(S.d.cats),now,fn)}
 function edit(x){
   var plain=!isInc(x)&&!x.moved;
   sheet(x.shop,[h('p',{'class':'sub num',style:'margin:0 0 14px'},(x.plus?'+'+amt(-x.amount):amt(x.amount))+' · '+x.date+(x.time?' '+x.time:'')+' · ',wh(x.who),x.memo?' · '+x.memo:''),
+    namer(x),
     x.inc&&(S.d.srcs||[]).length>0&&[h('label',{},'수입 종류'),chips(S.d.srcs,x.src,function(c){setSrc(x,c)})],
     x.got==='배당'&&h('p',{'class':'sub'},'배당이라 수입에 더했어요.'),
     (x.inc||x.moved)&&h('p',{'class':'sub'},x.inc?'옮긴 돈이나 빌려준 돈을 받은 것이면 아래를 누르세요. 그러면 수입에 더하지 않아요.':'옮긴 돈이라 수입에 더하지 않았어요.'),
@@ -700,6 +701,24 @@ function edit(x){
     plain&&h('label',{},'분류'),plain&&cats(x.plan==='buy'?'':x.cat,function(c){setCat(x,c)}),
     plain&&h('p',{'class':'sub'},'고르면 같은 사용처는 다음부터 이 분류로 적혀요. 내 계좌끼리 옮긴 돈과 카드값은 '+S.d.notSpent+'을 고르세요.'),
     x.hand&&h('button',{'class':'btn btn2',on:function(){del(x)}},'이 줄 지우기')]);
+}
+/* 내역의 이름 고치기: 누르면 그 자리에 적는 칸이 열림. 서버가 할 수 있을 때만 보임 */
+function namer(x){
+  if(!S.d.ren||x.wait||!x.row)return null;
+  var w=h('div',{'class':'nam'},h('button',{'class':'link',on:function(){
+    var i=h('input',{'class':'in',id:'nm',value:x.shop,maxlength:'60',autocomplete:'off',enterkeyhint:'done'}),er=h('div',{'class':'err',role:'alert'});
+    function go(){var v=i.value.replace(/\s+/g,' ').trim();if(!v){er.textContent='이름을 적어 주세요.';return}if(v===x.shop){close();return}setName(x,v)}
+    i.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing)go()});
+    put(w,[h('label',{'for':'nm'},'이름'),i,er,x.was&&h('p',{'class':'sub'},'알림에 적힌 이름: '+x.was),x.plan&&h('p',{'class':'sub'},x.plan==='buy'?'이 할부의 모든 회차가 함께 바뀌어요.':'다음 회차부터도 이 이름으로 적혀요.'),h('button',{'class':'btn',on:go},'이름 저장')]);i.focus();
+  }},'이름 고치기'));
+  return w;
+}
+/* 이름이 바뀌면 줄을 찾는 열쇠도 바뀌어, 뒤에 기다리는 고침도 새 열쇠로 보냄 */
+function setName(x,v){
+  var k=x.key,n=x.row;
+  save('name',Object.assign({name:v},same(x)),function(d){[d.tx,d.misc].forEach(function(l){var y=here(l,x);if(y.key)y.shop=v})},function(r){
+    S.ops.forEach(function(o){if(o.d.key===k&&o.d.row===n)o.d.key=r.key});x.key=r.key;toast('이름을 바꿨어요.');
+  });
 }
 function same(x){return {row:x.row,key:x.key}}
 function setCat(x,c){

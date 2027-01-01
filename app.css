@@ -243,6 +243,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--sub);margin:4px 0
 .pair .btn{height:48px;font-size:16px;flex:1}
 .pair .btn+.btn{margin-left:8px}
 .link{color:var(--main);font-weight:600;min-height:44px;padding:0 4px}
+.nam{margin:-8px 0 8px}.nam .link{padding:0}.nam .btn{margin-bottom:12px}.nam .in{margin-bottom:6px}.nam .err{min-height:0}
 .chips{display:flex;flex-wrap:wrap;margin:0 -4px}
 .chips button{background:var(--soft);border-radius:12px;padding:0 14px;height:46px;margin:4px;font-weight:500}
 .chips button.on{background:var(--main);color:var(--onMain);font-weight:700}
