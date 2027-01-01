@@ -426,12 +426,12 @@ function pw(i){return h('i',{'class':'dt w'+Math.min(i,2)})}
 function rate(sv,pay){return pay>0&&sv>=0?pct(sv,pay):'–'}
 var CARD={
   total:function(m){  // 판 돈이 더 많은 달은 나간 돈에 저축·투자를 0으로 넣음
-    var o=sum(m.out),v=sum(m.sv),w=Math.max(0,v),less=v<0&&'판 돈이 더 많아요',pay=earned(m.inn.filter(function(x){return srcOf(x)===S.d.pay})),z=near(S.ym,1),all=earned(m.inn),rest=all-o-v;
-    /* 두 칸을 나란히. 누르면 그 내역이 열리고, 아직 없어도 자리는 그대로 */
-    var side2=function(t,n,l,c,sub){return h('button',{'class':'s2'+c,disabled:!l.length,'aria-label':t+' '+amt(n)+(l.length?' 내역 보기':''),on:function(){peek(t+' · '+mon(S.ym),l,'',sub)}},h('span',{},t,l.length>0&&icon('right',15)),h('b',{'class':'num'},wn(n),h('small',{},'원')))};
+    var o=sum(m.out),v=sum(m.sv),w=Math.max(0,v),less=v<0&&'판 돈이 더 많아요',pay=earned(m.inn.filter(function(x){return srcOf(x)===S.d.pay})),z=near(S.ym,1),all=earned(m.inn),out=wn(o+w);
+    /* 나간 돈은 크게, 들어온 돈은 그 아래 참고로 작게. 누르면 그 내역이 열리고, 아직 없어도 줄은 그대로 */
+    var btn2=function(t,n,l,c,sub,x){return h('button',{'class':'s2'+c,disabled:!l.length,'aria-label':t+' '+amt(n)+(l.length?' 내역 보기':''),on:function(){peek(t+' · '+mon(S.ym),l,'',sub)}},x)};
     return h('section',{'class':'card',id:'total'},h('div',{'class':'hd'},h('span',{'class':'cap num',style:'flex:1;text-align:left'},(+S.ym.slice(5))+'.1 – '+dot(dmy(dt(z+'-01')-1))),h('span',{'class':'chip num'},'지출 '+count(m.out)+'건')),
-      h('div',{'class':'io2'+(Math.max(wn(all).length,wn(o+w).length)>9?' long':'')},side2('들어온 돈',all,m.inn,' sin',m.inn.length+'건 · '+amt(all)),side2('나간 돈',o+w,m.out.concat(m.sv),'',count(m.out)+'건 · '+amt(o+w))),
-      h('div',{'class':'left2'},h('span',{},'남은 돈',v<0&&m.inn.length>0&&h('small',{},'주식을 판 돈을 더함')),m.inn.length?h('b',{'class':'num '+(rest<0?'neg':'pos')},amt(rest)):h('em',{},'수입이 적히면 보여요')),
+      btn2('나간 돈',o+w,m.out.concat(m.sv),'',count(m.out)+'건 · '+amt(o+w),[h('span',{'class':'lb'},'나간 돈',m.out.length+m.sv.length>0&&icon('right',16)),h('b',{'class':'huge'+(out.length>10?' long':out.length>9?' mid':'')},out,h('small',{},'원'))]),
+      btn2('들어온 돈',all,m.inn,' sin',m.inn.length+'건 · '+amt(all),[h('span',{},'들어온 돈'),h('b',{'class':'num'},amt(all)),m.inn.length>0&&icon('right',15)]),
       tri(m.ap.length?[['생활비',wn(sum(m.liv))],[apName(m.ap),wn(sum(m.ap)),'생활비에 안 넣음'],['저축·투자',wn(v),less||(pay>0?'저축률 '+rate(v,pay):''),v<0?'':'pos']]:[['생활비',wn(o)],['저축·투자',wn(v),less,v<0?'':'pos'],['저축률',rate(v,pay),pay>0?'월급 대비':'월급이 적히면 보여요']]));
   },
   /* 실적을 세는 날이 이레 안쪽으로 남았는데 모자랄 때만 */
